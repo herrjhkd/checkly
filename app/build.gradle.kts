@@ -13,8 +13,8 @@ android {
         applicationId = "com.checkly"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.2"
+        versionCode = 3
+        versionName = "1.3"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -65,5 +65,6 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("androidx.glance:glance-appwidget:1.1.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

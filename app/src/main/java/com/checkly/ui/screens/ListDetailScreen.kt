@@ -22,10 +22,15 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,7 +53,8 @@ fun ListDetailScreen(
     val tasks by vm.activeTasks.collectAsState()
     val lists by vm.lists.collectAsState()
     val list = lists.firstOrNull { it.id == listId }
-    val listTasks = tasks.filter { it.listId == listId }
+    val listTasks = tasks.filter { it.listId == listId }.sortedBy { it.sortOrder }
+    var menuTask by remember { mutableStateOf<Task?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize()) {
@@ -84,7 +90,21 @@ fun ListDetailScreen(
                 }
             }
             items(listTasks, key = { it.id }) { t ->
-                TaskRow(t, list, onClick = { onOpenTask(t) }, onToggle = { vm.toggleTask(t) })
+                Box {
+                    TaskRow(
+                        t, list,
+                        onClick = { onOpenTask(t) },
+                        onToggle = { vm.toggleTask(t) },
+                        onLongClick = { menuTask = t }
+                    )
+                    DropdownMenu(
+                        expanded = menuTask?.id == t.id,
+                        onDismissRequest = { menuTask = null }
+                    ) {
+                        DropdownMenuItem(text = { Text("上移") }, onClick = { vm.moveTask(t, true); menuTask = null })
+                        DropdownMenuItem(text = { Text("下移") }, onClick = { vm.moveTask(t, false); menuTask = null })
+                    }
+                }
             }
             item { Spacer(Modifier.height(90.dp)) }
         }

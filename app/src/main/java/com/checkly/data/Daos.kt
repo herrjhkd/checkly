@@ -27,6 +27,9 @@ interface TaskListDao {
 
     @Query("SELECT COUNT(*) FROM task_lists")
     suspend fun count(): Int
+
+    @Query("SELECT * FROM task_lists ORDER BY id")
+    suspend fun getAll(): List<TaskList>
 }
 
 @Dao
@@ -46,6 +49,9 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE id = :id")
     suspend fun getById(id: Long): Task?
 
+    @Query("SELECT * FROM tasks WHERE listId = :listId ORDER BY sortOrder, id")
+    suspend fun getByList(listId: Long): List<Task>
+
     @Query("SELECT * FROM tasks WHERE id = :id")
     fun observeById(id: Long): Flow<Task?>
 
@@ -63,6 +69,9 @@ interface TaskDao {
 
     @Query("UPDATE tasks SET completed = :done, completedAt = :at WHERE id = :id")
     suspend fun setCompleted(id: Long, done: Boolean, at: Long?)
+
+    @Query("SELECT * FROM tasks ORDER BY id")
+    suspend fun getAll(): List<Task>
 }
 
 @Dao
@@ -87,6 +96,9 @@ interface SubTaskDao {
 
     @Query("SELECT COUNT(*) FROM subtasks WHERE taskId = :taskId")
     suspend fun countByTask(taskId: Long): Int
+
+    @Query("SELECT * FROM subtasks ORDER BY id")
+    suspend fun getAll(): List<SubTask>
 }
 
 @Dao
@@ -111,6 +123,12 @@ interface TagDao {
 
     @Query("SELECT * FROM task_tags")
     fun observeAllLinks(): Flow<List<TaskTagCrossRef>>
+
+    @Query("SELECT * FROM tags ORDER BY id")
+    suspend fun getAll(): List<Tag>
+
+    @Query("SELECT * FROM task_tags")
+    suspend fun getAllLinks(): List<TaskTagCrossRef>
 }
 
 @Dao
@@ -138,6 +156,12 @@ interface HabitDao {
 
     @Query("DELETE FROM habit_checkins WHERE habitId = :habitId AND date = :date")
     suspend fun uncheck(habitId: Long, date: String)
+
+    @Query("SELECT * FROM habits ORDER BY id")
+    suspend fun getAll(): List<Habit>
+
+    @Query("SELECT * FROM habit_checkins")
+    suspend fun getAllCheckIns(): List<HabitCheckIn>
 }
 
 @Dao
@@ -150,4 +174,7 @@ interface PomodoroDao {
 
     @Query("SELECT COALESCE(SUM(minutes), 0) FROM pomodoro_sessions WHERE completed = 1 AND startedAt >= :since")
     fun observeMinutesSince(since: Long): Flow<Int>
+
+    @Query("SELECT * FROM pomodoro_sessions ORDER BY id")
+    suspend fun getAll(): List<PomodoroSession>
 }

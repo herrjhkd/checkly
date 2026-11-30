@@ -110,7 +110,7 @@ fun PomodoroScreen(vm: AppViewModel, onBack: () -> Unit) {
             Column {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier.clickable { menuOpen = true }
                 ) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {

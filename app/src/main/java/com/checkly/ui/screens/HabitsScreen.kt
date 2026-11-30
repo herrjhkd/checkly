@@ -81,7 +81,7 @@ fun HabitsScreen(vm: AppViewModel) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
                     shape = RoundedCornerShape(18.dp),
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.surface
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -109,7 +109,7 @@ fun HabitsScreen(vm: AppViewModel) {
                                 val checked = mine.contains(day.toString())
                                 Box(
                                     Modifier.size(20.dp).clip(RoundedCornerShape(6.dp))
-                                        .background(if (checked) Color(h.color) else Color(0xFFF4EAE7))
+                                        .background(if (checked) Color(h.color) else MaterialTheme.colorScheme.surfaceVariant)
                                 )
                             }
                         }

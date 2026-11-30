@@ -64,6 +64,7 @@ import com.checkly.ui.theme.Ink
 import com.checkly.ui.theme.Line
 import com.checkly.ui.theme.Muted
 import com.checkly.util.Dates
+import com.checkly.util.Natural
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.launch
@@ -103,6 +104,7 @@ fun TaskEditor(
     }
 
     val subtasks = if (task != null) vm.subtasksOf(task.id).collectAsState(initial = emptyList()).value else emptyList()
+    val parsed = remember(title) { if (title.isBlank()) null else Natural.parse(title) }
 
     fun setDate(ms: Long) {
         val d = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
@@ -133,14 +135,15 @@ fun TaskEditor(
                 }
                 TextButton(onClick = {
                     if (title.isBlank()) return@TextButton
-                    val r = if (remind) dueAt else null
+                    val finalDue = dueAt ?: parsed?.dueAt
+                    val r = if (remind) finalDue else null
                     if (task == null) {
-                        vm.addTask(title.trim(), listId, note.trim(), dueAt, r, priority, repeat, selectedTagIds.toList())
+                        vm.addTask(title.trim(), listId, note.trim(), finalDue, r, priority, repeat, selectedTagIds.toList())
                     } else {
                         vm.updateTask(
                             task.copy(
                                 title = title.trim(), note = note.trim(), listId = listId,
-                                dueAt = dueAt, remindAt = r, priority = priority, repeatRule = repeat
+                                dueAt = finalDue, remindAt = r, priority = priority, repeatRule = repeat
                             ),
                             selectedTagIds.toList()
                         )
@@ -152,10 +155,18 @@ fun TaskEditor(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                placeholder = { Text("要做什么？") },
+                placeholder = { Text("要做什么？如：明天下午3点开会") },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 shape = RoundedCornerShape(14.dp)
             )
+            if (parsed?.dueAt != null && dueAt == null) {
+                Text(
+                    "识别到：${parsed.label}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Coral,
+                    modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                )
+            }
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
@@ -188,7 +199,7 @@ fun TaskEditor(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (dueAt != null) MaterialTheme.colorScheme.primaryContainer else Color(0xFFF7EEEA),
+                    color = if (dueAt != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.clickable { showDate = true }
                 ) {
                     Text(
@@ -201,7 +212,7 @@ fun TaskEditor(
                     Spacer(Modifier.width(8.dp))
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFF7EEEA),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.clickable {
                             val ldt = Instant.ofEpochMilli(dueAt!!).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
                             TimePickerDialog(ctx, { _, h, m ->
@@ -290,7 +301,7 @@ fun TaskEditor(
                         Text(
                             s.title,
                             modifier = Modifier.weight(1f),
-                            color = if (s.done) Muted else Ink,
+                            color = if (s.done) Muted else MaterialTheme.colorScheme.onSurface,
                             fontSize = 14.sp
                         )
                         IconButton(onClick = { vm.deleteSubTask(s) }) {

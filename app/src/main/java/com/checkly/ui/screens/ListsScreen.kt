@@ -74,7 +74,7 @@ fun ListsScreen(vm: AppViewModel, onOpenList: (Long) -> Unit) {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
                         .clickable { onOpenList(l.id) },
                     shape = RoundedCornerShape(16.dp),
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.surface
                 ) {
                     Row(
                         Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
@@ -125,7 +125,7 @@ fun ListsScreen(vm: AppViewModel, onOpenList: (Long) -> Unit) {
                                     .clickable { color = c },
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (color == c) Text("✓", color = Color.White)
+                                if (color == c) Text("✓", color = MaterialTheme.colorScheme.surface)
                             }
                         }
                     }

@@ -6,6 +6,9 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.checkly.alarm.ReminderReceiver
 import com.checkly.ui.AppViewModel
@@ -23,7 +26,13 @@ class MainActivity : ComponentActivity() {
         ReminderReceiver.ensureChannel(this)
         setContent {
             val vm: AppViewModel = viewModel(factory = AppViewModel.factory(application))
-            ChecklyTheme {
+            val mode by vm.darkMode.collectAsState()
+            val dark = when (mode) {
+                1 -> false
+                2 -> true
+                else -> isSystemInDarkTheme()
+            }
+            ChecklyTheme(darkTheme = dark) {
                 ChecklyNav(vm)
             }
         }

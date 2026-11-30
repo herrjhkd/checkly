@@ -1,9 +1,12 @@
 package com.checkly.ui.screens
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,10 +19,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,7 +36,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,7 +58,7 @@ import com.checkly.util.Dates
 import java.time.LocalDate
 
 @Composable
-fun ProfileScreen(vm: AppViewModel) {
+fun ProfileScreen(vm: AppViewModel, onOpenCompleted: () -> Unit, onOpenStats: () -> Unit) {
     val allTasks by vm.allTasks.collectAsState()
     val sessions by vm.sessions.collectAsState()
     val habits by vm.habits.collectAsState()
@@ -59,6 +68,24 @@ fun ProfileScreen(vm: AppViewModel) {
     var notifOn by remember { mutableStateOf(scheduler.notificationsEnabled()) }
     var exactOn by remember { mutableStateOf(scheduler.canExact()) }
     val owner = LocalLifecycleOwner.current
+    val dark by vm.darkMode.collectAsState()
+    val scope = rememberCoroutineScope()
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val json = vm.exportJson()
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) }
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.readText() ?: return@launch
+                vm.importJson(text)
+            }
+        }
+    }
 
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, e ->
@@ -94,7 +121,48 @@ fun ProfileScreen(vm: AppViewModel) {
         Surface(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp),
             shape = RoundedCornerShape(18.dp),
-            color = Color.White
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("外观", fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "跟随系统", 1 to "浅色", 2 to "深色").forEach { (v, name) ->
+                        FilterChip(selected = dark == v, onClick = { vm.setDarkMode(v) }, label = { Text(name) })
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Surface(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.padding(vertical = 4.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpenCompleted() }.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("已完成", modifier = Modifier.weight(1f))
+                    Text("${completedTotal} 项", color = Muted)
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
+                }
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpenStats() }.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("统计", modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Surface(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface
         ) {
             Column(Modifier.padding(16.dp)) {
                 Text("提醒自检", fontWeight = FontWeight.SemiBold)
@@ -107,7 +175,7 @@ fun ProfileScreen(vm: AppViewModel) {
                         onClick = { scheduler.test(5000) },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Coral)
-                    ) { Text("5 秒后测试", color = Color.White) }
+                    ) { Text("5 秒后测试", color = MaterialTheme.colorScheme.surface) }
                     if (!notifOn) {
                         OutlinedButton(
                             onClick = { openNotificationSettings(ctx) },
@@ -134,13 +202,17 @@ fun ProfileScreen(vm: AppViewModel) {
         Surface(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp),
             shape = RoundedCornerShape(18.dp),
-            color = Color.White
+            color = MaterialTheme.colorScheme.surface
         ) {
             Column(Modifier.padding(vertical = 6.dp)) {
                 SettingRow("累计完成", "$completedTotal 项", ok = null)
                 SettingRow("任务总数", "${allTasks.size} 项", ok = null)
                 TextButton(onClick = { vm.deleteCompleted() }, modifier = Modifier.padding(horizontal = 10.dp)) {
                     Text("清除已完成任务", color = MaterialTheme.colorScheme.error)
+                }
+                Row(Modifier.padding(horizontal = 10.dp)) {
+                    TextButton(onClick = { exportLauncher.launch("checkly-backup.json") }) { Text("导出备份") }
+                    TextButton(onClick = { importLauncher.launch(arrayOf("application/json")) }) { Text("导入备份") }
                 }
             }
         }
@@ -178,7 +250,7 @@ private fun openExactAlarmSettings(ctx: android.content.Context) {
 
 @Composable
 private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(16.dp), color = Color.White) {
+    Surface(modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(14.dp)) {
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text(label, style = MaterialTheme.typography.labelSmall, color = Muted)

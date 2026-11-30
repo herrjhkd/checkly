@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -28,12 +29,14 @@ import androidx.navigation.compose.rememberNavController
 import com.checkly.data.Task
 import com.checkly.ui.components.TaskEditor
 import com.checkly.ui.screens.CalendarScreen
+import com.checkly.ui.screens.CompletedScreen
 import com.checkly.ui.screens.HabitsScreen
 import com.checkly.ui.screens.ListDetailScreen
 import com.checkly.ui.screens.ListsScreen
 import com.checkly.ui.screens.PomodoroScreen
 import com.checkly.ui.screens.ProfileScreen
 import com.checkly.ui.screens.SearchScreen
+import com.checkly.ui.screens.StatsScreen
 import com.checkly.ui.screens.TodayScreen
 
 @Composable
@@ -51,9 +54,9 @@ fun ChecklyNav(vm: AppViewModel) {
     fun newTask(listId: Long) { editorTask = null; editorListId = listId; editorOpen = true }
 
     Scaffold(
-        containerColor = Color(0xFFFFFAF7),
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                 val items = listOf(
                     Triple("today", "今天", Icons.Default.WbSunny),
                     Triple("lists", "清单", Icons.Default.FormatListBulleted),
@@ -108,7 +111,19 @@ fun ChecklyNav(vm: AppViewModel) {
                 CalendarScreen(vm = vm, onOpenTask = { openTask(it) })
             }
             composable("habits") { HabitsScreen(vm) }
-            composable("profile") { ProfileScreen(vm) }
+            composable("profile") {
+                ProfileScreen(
+                    vm = vm,
+                    onOpenCompleted = { nav.navigate("completed") },
+                    onOpenStats = { nav.navigate("stats") }
+                )
+            }
+            composable("completed") {
+                CompletedScreen(vm, onBack = { nav.popBackStack() }, onOpenTask = { openTask(it) })
+            }
+            composable("stats") {
+                StatsScreen(vm, onBack = { nav.popBackStack() })
+            }
             composable("pomodoro") {
                 PomodoroScreen(vm = vm, onBack = { nav.popBackStack() })
             }

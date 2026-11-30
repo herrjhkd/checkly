@@ -6,10 +6,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.checkly.MainActivity
+import com.checkly.data.AppDatabase
 import com.checkly.R
 import com.checkly.data.Task
 
@@ -107,6 +111,23 @@ class ReminderReceiver : BroadcastReceiver() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val taskId = intent.getLongExtra(EXTRA_ID, 0L)
+        val completePi = PendingIntent.getBroadcast(
+            context, (taskId * 2 + 1).toInt(),
+            Intent(context, ReminderActionReceiver::class.java).apply {
+                action = ReminderActionReceiver.ACTION_COMPLETE
+                putExtra(EXTRA_ID, taskId)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val snoozePi = PendingIntent.getBroadcast(
+            context, (taskId * 2 + 2).toInt(),
+            Intent(context, ReminderActionReceiver::class.java).apply {
+                action = ReminderActionReceiver.ACTION_SNOOZE
+                putExtra(EXTRA_ID, taskId)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_check)
             .setContentTitle(title)
@@ -115,6 +136,8 @@ class ReminderReceiver : BroadcastReceiver() {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(open)
+            .addAction(R.drawable.ic_stat_check, "完成", completePi)
+            .addAction(0, "稍后 10 分钟", snoozePi)
             .build()
         try {
             nm.notify((intent.getLongExtra(EXTRA_ID, 0).toInt()), n)
@@ -135,5 +158,37 @@ class ReminderReceiver : BroadcastReceiver() {
             ).setName("任务提醒").setDescription("清单任务的到期提醒").build()
             nm.createNotificationChannel(channel)
         }
+    }
+}
+
+class ReminderActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getLongExtra(ReminderReceiver.EXTRA_ID, -1L)
+        if (id <= 0) return
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val db = AppDatabase.get(context)
+                when (intent.action) {
+                    ACTION_COMPLETE -> db.taskDao().setCompleted(id, true, System.currentTimeMillis())
+                    ACTION_SNOOZE -> {
+                        val t = db.taskDao().getById(id)
+                        if (t != null) {
+                            val at = System.currentTimeMillis() + 10 * 60 * 1000L
+                            db.taskDao().update(t.copy(remindAt = at))
+                            ReminderScheduler(context).schedule(t.copy(remindAt = at))
+                        }
+                    }
+                }
+                NotificationManagerCompat.from(context).cancel(id.toInt())
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_COMPLETE = "com.checkly.ACTION_COMPLETE"
+        const val ACTION_SNOOZE = "com.checkly.ACTION_SNOOZE"
     }
 }

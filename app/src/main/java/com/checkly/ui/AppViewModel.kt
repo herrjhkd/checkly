@@ -1,10 +1,14 @@
 package com.checkly.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
 import com.checkly.ChecklyApp
 import com.checkly.alarm.ReminderScheduler
 import com.checkly.data.Habit
@@ -16,12 +20,19 @@ import com.checkly.data.Task
 import com.checkly.data.TaskList
 import com.checkly.data.TaskTagCrossRef
 import com.checkly.util.Dates
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class AppViewModel(app: Application) : AndroidViewModel(app) {
+private val Context.settingsDataStore by preferencesDataStore(name = "checkly_settings")
+
+class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private val db = (app as ChecklyApp).database
     private val scheduler = ReminderScheduler(app)
@@ -43,6 +54,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val sessions: StateFlow<List<PomodoroSession>> = db.pomodoroDao().observeRecent()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** 0 = 跟随系统，1 = 浅色，2 = 深色 */
+    val darkMode: StateFlow<Int> = app.settingsDataStore.data
+        .map { it[DARK_MODE] ?: 0 }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    fun setDarkMode(value: Int) = viewModelScope.launch {
+        app.settingsDataStore.edit { it[DARK_MODE] = value }
+    }
 
     val tags: StateFlow<List<Tag>> = db.tagDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -80,8 +100,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         repeatRule: String = "NONE",
         tagIds: List<Long> = emptyList()
     ) = viewModelScope.launch {
+        val order = db.taskDao().getByList(listId).size
         val t = Task(
             listId = listId,
+            sortOrder = order,
             title = title,
             note = note,
             dueAt = dueAt,
@@ -99,6 +121,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         db.tagDao().unlinkAll(task.id)
         tagIds.forEach { db.tagDao().link(TaskTagCrossRef(task.id, it)) }
         scheduler.schedule(task)
+    }
+
+    fun moveTask(task: Task, up: Boolean) = viewModelScope.launch {
+        val items = db.taskDao().getByList(task.listId).sortedBy { it.sortOrder }
+        val idx = items.indexOfFirst { it.id == task.id }
+        val swap = if (up) idx - 1 else idx + 1
+        if (idx < 0 || swap !in items.indices) return@launch
+        val a = items[idx]
+        val b = items[swap]
+        db.taskDao().update(a.copy(sortOrder = b.sortOrder))
+        db.taskDao().update(b.copy(sortOrder = a.sortOrder))
     }
 
     suspend fun addTagSuspend(name: String): Long = db.tagDao().insert(Tag(name = name, color = 0xFF9B6BFF.toInt()))
@@ -170,6 +203,105 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun subtasksOf(taskId: Long) = db.subTaskDao().observeByTask(taskId)
 
+    suspend fun exportJson(): String = withContext(Dispatchers.IO) {
+        val root = JSONObject()
+        root.put("version", 1)
+        root.put("exportedAt", System.currentTimeMillis())
+        root.put("lists", JSONArray(db.taskListDao().getAll().map {
+            JSONObject().put("id", it.id).put("name", it.name).put("color", it.color)
+                .put("icon", it.icon).put("sortOrder", it.sortOrder).put("createdAt", it.createdAt)
+        }))
+        root.put("tasks", JSONArray(db.taskDao().getAll().map {
+            JSONObject().put("id", it.id).put("listId", it.listId).put("title", it.title)
+                .put("note", it.note).put("dueAt", it.dueAt).put("remindAt", it.remindAt)
+                .put("priority", it.priority).put("repeatRule", it.repeatRule)
+                .put("completed", it.completed).put("completedAt", it.completedAt)
+                .put("createdAt", it.createdAt).put("sortOrder", it.sortOrder)
+        }))
+        root.put("subtasks", JSONArray(db.subTaskDao().getAll().map {
+            JSONObject().put("id", it.id).put("taskId", it.taskId).put("title", it.title)
+                .put("done", it.done).put("sortOrder", it.sortOrder)
+        }))
+        root.put("tags", JSONArray(db.tagDao().getAll().map {
+            JSONObject().put("id", it.id).put("name", it.name).put("color", it.color)
+        }))
+        root.put("links", JSONArray(db.tagDao().getAllLinks().map {
+            JSONObject().put("taskId", it.taskId).put("tagId", it.tagId)
+        }))
+        root.put("habits", JSONArray(db.habitDao().getAll().map {
+            JSONObject().put("id", it.id).put("name", it.name).put("color", it.color)
+                .put("icon", it.icon).put("createdAt", it.createdAt)
+        }))
+        root.put("checkins", JSONArray(db.habitDao().getAllCheckIns().map {
+            JSONObject().put("habitId", it.habitId).put("date", it.date).put("checkedAt", it.checkedAt)
+        }))
+        root.put("sessions", JSONArray(db.pomodoroDao().getAll().map {
+            JSONObject().put("id", it.id).put("taskId", it.taskId).put("startedAt", it.startedAt)
+                .put("minutes", it.minutes).put("completed", it.completed)
+        }))
+        root.toString(2)
+    }
+
+    suspend fun importJson(text: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val root = JSONObject(text)
+            db.clearAllTables()
+            val lists = root.optJSONArray("lists") ?: JSONArray()
+            for (i in 0 until lists.length()) {
+                val o = lists.getJSONObject(i)
+                db.taskListDao().insert(TaskList(o.getLong("id"), o.getString("name"), o.getInt("color"),
+                    o.optString("icon", "list"), o.optInt("sortOrder", 0), o.optLong("createdAt", System.currentTimeMillis())))
+            }
+            val tasks = root.optJSONArray("tasks") ?: JSONArray()
+            for (i in 0 until tasks.length()) {
+                val o = tasks.getJSONObject(i)
+                db.taskDao().insert(Task(o.getLong("id"), o.getLong("listId"), o.getString("title"),
+                    o.optString("note", ""),
+                    if (o.isNull("dueAt")) null else o.getLong("dueAt"),
+                    if (o.isNull("remindAt")) null else o.getLong("remindAt"),
+                    o.optInt("priority", 0), o.optString("repeatRule", "NONE"),
+                    o.optBoolean("completed", false),
+                    if (o.isNull("completedAt")) null else o.getLong("completedAt"),
+                    o.optLong("createdAt", System.currentTimeMillis()), o.optInt("sortOrder", 0)))
+            }
+            val subs = root.optJSONArray("subtasks") ?: JSONArray()
+            for (i in 0 until subs.length()) {
+                val o = subs.getJSONObject(i)
+                db.subTaskDao().insert(SubTask(o.getLong("id"), o.getLong("taskId"), o.getString("title"),
+                    o.optBoolean("done", false), o.optInt("sortOrder", 0)))
+            }
+            val tags = root.optJSONArray("tags") ?: JSONArray()
+            for (i in 0 until tags.length()) {
+                val o = tags.getJSONObject(i)
+                db.tagDao().insert(Tag(o.getLong("id"), o.getString("name"), o.getInt("color")))
+            }
+            val links = root.optJSONArray("links") ?: JSONArray()
+            for (i in 0 until links.length()) {
+                val o = links.getJSONObject(i)
+                db.tagDao().link(com.checkly.data.TaskTagCrossRef(o.getLong("taskId"), o.getLong("tagId")))
+            }
+            val habits = root.optJSONArray("habits") ?: JSONArray()
+            for (i in 0 until habits.length()) {
+                val o = habits.getJSONObject(i)
+                db.habitDao().insert(Habit(o.getLong("id"), o.getString("name"), o.getInt("color"),
+                    o.optString("icon", "star"), o.optLong("createdAt", System.currentTimeMillis())))
+            }
+            val checkins = root.optJSONArray("checkins") ?: JSONArray()
+            for (i in 0 until checkins.length()) {
+                val o = checkins.getJSONObject(i)
+                db.habitDao().checkIn(HabitCheckIn(o.getLong("habitId"), o.getString("date"), o.optLong("checkedAt", System.currentTimeMillis())))
+            }
+            val sessions = root.optJSONArray("sessions") ?: JSONArray()
+            for (i in 0 until sessions.length()) {
+                val o = sessions.getJSONObject(i)
+                db.pomodoroDao().insert(PomodoroSession(o.getLong("id"),
+                    if (o.isNull("taskId")) null else o.getLong("taskId"),
+                    o.getLong("startedAt"), o.getInt("minutes"), o.optBoolean("completed", false)))
+            }
+            true
+        }.getOrDefault(false)
+    }
+
     fun savePomodoro(taskId: Long?, minutes: Int, completed: Boolean) = viewModelScope.launch {
         db.pomodoroDao().insert(
             PomodoroSession(startedAt = System.currentTimeMillis(), minutes = minutes, completed = completed, taskId = taskId)
@@ -177,6 +309,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        private val DARK_MODE = intPreferencesKey("dark_mode")
+
         fun factory(app: Application) = viewModelFactory {
             initializer { AppViewModel(app) }
         }
