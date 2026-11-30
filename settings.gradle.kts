@@ -1,8 +1,6 @@
-val isCI = System.getenv("GITHUB_ACTIONS") != null
-
 pluginManagement {
     repositories {
-        if (!isCI) {
+        if (System.getenv("GITHUB_ACTIONS") == null) {
             maven("https://maven.aliyun.com/repository/gradle-plugin")
             maven("https://maven.aliyun.com/repository/google")
             maven("https://maven.aliyun.com/repository/public")
@@ -16,7 +14,7 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        if (!isCI) {
+        if (System.getenv("GITHUB_ACTIONS") == null) {
             maven("https://maven.aliyun.com/repository/google")
             maven("https://maven.aliyun.com/repository/public")
         }
