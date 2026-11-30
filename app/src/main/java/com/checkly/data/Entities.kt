@@ -1,0 +1,77 @@
+package com.checkly.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "task_lists")
+data class TaskList(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val color: Int,
+    val icon: String = "list",
+    val sortOrder: Int = 0,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "tasks")
+data class Task(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val listId: Long,
+    val title: String,
+    val note: String = "",
+    val dueAt: Long? = null,
+    val remindAt: Long? = null,
+    val priority: Int = 0,
+    val repeatRule: String = "NONE",
+    val completed: Boolean = false,
+    val completedAt: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val sortOrder: Int = 0
+)
+
+@Entity(tableName = "subtasks")
+data class SubTask(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val taskId: Long,
+    val title: String,
+    val done: Boolean = false,
+    val sortOrder: Int = 0
+)
+
+@Entity(tableName = "tags")
+data class Tag(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val color: Int
+)
+
+@Entity(tableName = "task_tags", primaryKeys = ["taskId", "tagId"])
+data class TaskTagCrossRef(
+    val taskId: Long,
+    val tagId: Long
+)
+
+@Entity(tableName = "habits")
+data class Habit(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val color: Int,
+    val icon: String = "star",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "habit_checkins", primaryKeys = ["habitId", "date"])
+data class HabitCheckIn(
+    val habitId: Long,
+    val date: String,
+    val checkedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "pomodoro_sessions")
+data class PomodoroSession(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val taskId: Long? = null,
+    val startedAt: Long,
+    val minutes: Int,
+    val completed: Boolean
+)
