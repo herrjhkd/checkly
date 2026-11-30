@@ -26,12 +26,23 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 
+    signingConfigs {
+        System.getenv("CI_KEYSTORE_FILE")?.let { path ->
+            create("ci") {
+                storeFile = file(path)
+                storePassword = System.getenv("CI_KEYSTORE_PASSWORD") ?: "android"
+                keyAlias = System.getenv("CI_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("CI_KEY_PASSWORD") ?: "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("ci") ?: signingConfigs.getByName("debug")
         }
     }
     packaging {
