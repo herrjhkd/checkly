@@ -43,7 +43,7 @@ fun SearchScreen(
     onBack: () -> Unit,
     onOpenTask: (Task) -> Unit
 ) {
-    val tasks by vm.activeTasks.collectAsState()
+    val tasks by vm.allTasks.collectAsState()
     val lists by vm.lists.collectAsState()
     val tags by vm.tags.collectAsState()
     val links by vm.tagLinks.collectAsState()
@@ -51,12 +51,14 @@ fun SearchScreen(
     var tagFilter by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val listMap = lists.associateBy { it.id }
     val taskTags = links.groupBy({ it.taskId }, { it.tagId })
+    val subtasks by vm.allSubtasks.collectAsState()
+    val progress = remember(subtasks) { subtasks.groupBy { it.taskId }.mapValues { (_, v) -> v.count { it.done } to v.size } }
 
     val results = tasks.filter {
         val text = query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true)
         val tagOk = tagFilter.isEmpty() || (taskTags[it.id]?.any { id -> id in tagFilter } == true)
         text && tagOk
-    }
+    }.sortedBy { it.completed }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -107,7 +109,7 @@ fun SearchScreen(
                 }
             }
             items(results, key = { it.id }) { t ->
-                TaskRow(t, listMap[t.listId], onClick = { onOpenTask(t) }, onToggle = { vm.toggleTask(t) })
+                TaskRow(t, listMap[t.listId], onClick = { onOpenTask(t) }, onToggle = { vm.toggleTask(t) }, progress = progress[t.id])
             }
             item { Spacer(Modifier.height(40.dp)) }
         }

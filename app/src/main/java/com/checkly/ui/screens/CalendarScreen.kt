@@ -52,6 +52,8 @@ fun CalendarScreen(vm: AppViewModel, onOpenTask: (Task) -> Unit) {
     val tasks by vm.allTasks.collectAsState()
     val lists by vm.lists.collectAsState()
     val listMap = lists.associateBy { it.id }
+    val subtasks by vm.allSubtasks.collectAsState()
+    val progress = remember(subtasks) { subtasks.groupBy { it.taskId }.mapValues { (_, v) -> v.count { it.done } to v.size } }
 
     val pendingByDate = tasks.filter { !it.completed && it.dueAt != null }
         .groupBy { Dates.localDate(it.dueAt!!) }
@@ -148,7 +150,7 @@ fun CalendarScreen(vm: AppViewModel, onOpenTask: (Task) -> Unit) {
                 }
             }
             items(dayTasks, key = { it.id }) { t ->
-                TaskRow(t, listMap[t.listId], onClick = { onOpenTask(t) }, onToggle = { vm.toggleTask(t) })
+                TaskRow(t, listMap[t.listId], onClick = { onOpenTask(t) }, onToggle = { vm.toggleTask(t) }, progress = progress[t.id])
             }
         }
     }

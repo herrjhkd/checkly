@@ -89,6 +89,11 @@ fun TaskEditor(
     var priority by remember { mutableStateOf(task?.priority ?: 0) }
     var dueAt by remember { mutableStateOf(task?.dueAt) }
     var remind by remember { mutableStateOf(task?.remindAt != null) }
+    var remindOffset by remember {
+        val base = if (task?.dueAt != null && task.remindAt != null)
+            ((task.dueAt - task.remindAt) / 60_000L).toInt() else 0
+        mutableStateOf(base.coerceIn(0, 1440))
+    }
     var repeat by remember { mutableStateOf(task?.repeatRule ?: "NONE") }
     var showDate by remember { mutableStateOf(false) }
     var newSub by remember { mutableStateOf("") }
@@ -136,7 +141,7 @@ fun TaskEditor(
                 TextButton(onClick = {
                     if (title.isBlank()) return@TextButton
                     val finalDue = dueAt ?: parsed?.dueAt
-                    val r = if (remind) finalDue else null
+                    val r = if (remind && finalDue != null) finalDue - remindOffset * 60_000L else null
                     if (task == null) {
                         vm.addTask(title.trim(), listId, note.trim(), finalDue, r, priority, repeat, selectedTagIds.toList())
                     } else {
@@ -251,6 +256,18 @@ fun TaskEditor(
                         }
                     }
                 )
+            }
+
+            if (remind && dueAt != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "准时", 5 to "提前5分", 10 to "提前10分", 30 to "提前30分", 60 to "提前1小时").forEach { (m, n) ->
+                        FilterChip(
+                            selected = remindOffset == m,
+                            onClick = { remindOffset = m },
+                            label = { Text(n) }
+                        )
+                    }
+                }
             }
 
             Label("重复")

@@ -79,6 +79,9 @@ interface SubTaskDao {
     @Query("SELECT * FROM subtasks WHERE taskId = :taskId ORDER BY sortOrder, id")
     fun observeByTask(taskId: Long): Flow<List<SubTask>>
 
+    @Query("SELECT * FROM subtasks")
+    fun observeAll(): Flow<List<SubTask>>
+
     @Query("SELECT * FROM subtasks WHERE taskId = :taskId ORDER BY sortOrder, id")
     suspend fun getByTask(taskId: Long): List<SubTask>
 

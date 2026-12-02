@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.checkly.data.Task
 import com.checkly.data.TaskList
+import com.checkly.ui.theme.Leaf
 import com.checkly.ui.theme.Line
 import com.checkly.ui.theme.Muted
 import com.checkly.ui.theme.PriorityHigh
@@ -56,6 +57,7 @@ fun TaskRow(
     onClick: () -> Unit,
     onToggle: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    progress: Pair<Int, Int>? = null,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -117,6 +119,14 @@ fun TaskRow(
                     if (task.repeatRule != "NONE") {
                         Spacer(Modifier.width(8.dp))
                         Text("↻", color = Muted, fontSize = 11.sp)
+                    }
+                    if (progress != null && progress.second > 0) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "${progress.first}/${progress.second}",
+                            color = if (progress.first == progress.second) Leaf else Muted,
+                            fontSize = 11.sp
+                        )
                     }
                 }
             }

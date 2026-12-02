@@ -29,6 +29,9 @@
             android:name=".alarm.ReminderActionReceiver"
             android:exported="false" />
         <receiver
+            android:name=".widget.WidgetActionReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".widget.ChecklyWidgetReceiver"
             android:exported="true">
             <intent-filter>
