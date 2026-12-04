@@ -110,7 +110,7 @@ fun TodayScreen(
         if (text.isBlank()) return
         val listId = lists.firstOrNull()?.id ?: return
         val p = Natural.parse(text)
-        vm.addTask(p.title.ifBlank { text }, listId, dueAt = p.dueAt, remindAt = p.dueAt)
+        vm.addTask(p.title.ifBlank { text }, listId, dueAt = p.dueAt)
         quick = ""
         keyboard?.hide()
     }

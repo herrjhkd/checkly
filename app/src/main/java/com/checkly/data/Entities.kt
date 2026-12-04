@@ -1,6 +1,7 @@
 package com.checkly.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "folders")
@@ -10,7 +11,7 @@ data class Folder(
     val sortOrder: Int = 0
 )
 
-@Entity(tableName = "task_lists")
+@Entity(tableName = "task_lists", indices = [Index(value = ["folderId"], name = "idx_task_lists_folderId")])
 data class TaskList(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
@@ -21,7 +22,15 @@ data class TaskList(
     val folderId: Long = 0
 )
 
-@Entity(tableName = "tasks")
+@Entity(
+    tableName = "tasks",
+    indices = [
+        Index(value = ["completed", "dueAt"], name = "idx_tasks_completed_dueAt"),
+        Index(value = ["listId", "sortOrder"], name = "idx_tasks_list_sort"),
+        Index(value = ["pinned"], name = "idx_tasks_pinned"),
+        Index(value = ["dueAt"], name = "idx_tasks_dueAt")
+    ]
+)
 data class Task(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val listId: Long,
@@ -39,7 +48,7 @@ data class Task(
     val status: Int = 0
 )
 
-@Entity(tableName = "subtasks")
+@Entity(tableName = "subtasks", indices = [Index(value = ["taskId"], name = "idx_subtasks_taskId")])
 data class SubTask(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val taskId: Long,
@@ -55,7 +64,7 @@ data class Tag(
     val color: Int
 )
 
-@Entity(tableName = "task_tags", primaryKeys = ["taskId", "tagId"])
+@Entity(tableName = "task_tags", primaryKeys = ["taskId", "tagId"], indices = [Index(value = ["tagId"], name = "idx_task_tags_tagId")])
 data class TaskTagCrossRef(
     val taskId: Long,
     val tagId: Long
@@ -100,7 +109,7 @@ data class DailyNote(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "pomodoro_sessions")
+@Entity(tableName = "pomodoro_sessions", indices = [Index(value = ["taskId"], name = "idx_pomodoro_taskId")])
 data class PomodoroSession(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val taskId: Long? = null,

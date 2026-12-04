@@ -63,6 +63,22 @@ fun PomodoroScreen(vm: AppViewModel, onBack: () -> Unit) {
     val todayKey = Dates.dateKey(LocalDate.now())
     val ctx = LocalContext.current
     val pomoToday = sessions.count { it.completed && Dates.dateKey(it.startedAt) == todayKey }
+    val prefs = remember { ctx.getSharedPreferences("pomodoro", android.content.Context.MODE_PRIVATE) }
+
+    LaunchedEffect(Unit) {
+        val savedTotal = prefs.getInt("total", totalSeconds)
+        if (savedTotal > 0) totalSeconds = savedTotal
+        val endAt = prefs.getLong("endAt", 0L)
+        val paused = prefs.getBoolean("paused", false)
+        val savedRemaining = prefs.getInt("remaining", totalSeconds)
+        val now = System.currentTimeMillis()
+        if (endAt > now && !paused) {
+            remaining = ((endAt - now) / 1000L).toInt().coerceAtLeast(1)
+            running = true
+        } else if (paused && savedRemaining in 1 until totalSeconds) {
+            remaining = savedRemaining
+        }
+    }
 
     LaunchedEffect(running) {
         while (running && remaining > 0) {
@@ -72,6 +88,8 @@ fun PomodoroScreen(vm: AppViewModel, onBack: () -> Unit) {
         if (running && remaining <= 0) {
             running = false
             vm.savePomodoro(selectedTask?.id, totalSeconds / 60, true)
+            PomodoroScheduler(ctx).cancel()
+            prefs.edit().clear().apply()
             remaining = totalSeconds
         }
     }
@@ -138,9 +156,25 @@ fun PomodoroScreen(vm: AppViewModel, onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             Button(
                 onClick = {
-                    if (!running && remaining == 0) remaining = totalSeconds
-                    if (!running && remaining == totalSeconds) PomodoroScheduler(ctx).schedule(totalSeconds / 60)
-                    running = !running
+                    if (running) {
+                        running = false
+                        PomodoroScheduler(ctx).cancel()
+                        prefs.edit()
+                            .putBoolean("paused", true)
+                            .putInt("remaining", remaining)
+                            .putInt("total", totalSeconds)
+                            .apply()
+                    } else {
+                        if (remaining <= 0) remaining = totalSeconds
+                        val endAt = System.currentTimeMillis() + remaining * 1000L
+                        prefs.edit()
+                            .putLong("endAt", endAt)
+                            .putBoolean("paused", false)
+                            .putInt("total", totalSeconds)
+                            .apply()
+                        PomodoroScheduler(ctx).scheduleSeconds(remaining.toLong(), selectedTask?.id, totalSeconds / 60)
+                        running = true
+                    }
                 },
                 modifier = Modifier.height(52.dp).width(150.dp),
                 shape = RoundedCornerShape(26.dp),
@@ -150,7 +184,12 @@ fun PomodoroScreen(vm: AppViewModel, onBack: () -> Unit) {
             }
             Spacer(Modifier.width(14.dp))
             OutlinedButton(
-                onClick = { running = false; PomodoroScheduler(ctx).cancel(); remaining = totalSeconds },
+                onClick = {
+                    running = false
+                    PomodoroScheduler(ctx).cancel()
+                    prefs.edit().clear().apply()
+                    remaining = totalSeconds
+                },
                 modifier = Modifier.height(52.dp),
                 shape = RoundedCornerShape(26.dp)
             ) { Text("重置") }

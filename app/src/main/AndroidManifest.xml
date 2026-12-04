@@ -29,6 +29,14 @@
             android:name=".alarm.ReminderActionReceiver"
             android:exported="false" />
         <receiver
+            android:name=".alarm.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+        <receiver
             android:name=".alarm.PomodoroReceiver"
             android:exported="false" />
         <receiver

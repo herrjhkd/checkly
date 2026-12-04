@@ -100,12 +100,12 @@ fun TaskEditor(
     val ctx = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val allTags by vm.tags.collectAsState()
-    var selectedTagIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var selectedTagIds by remember(task?.id) { mutableStateOf<Set<Long>>(emptySet()) }
     var newTag by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(task?.id) {
-        if (task != null) selectedTagIds = vm.loadTags(task.id).map { it.id }.toSet()
+        selectedTagIds = if (task != null) vm.loadTags(task.id).map { it.id }.toSet() else emptySet()
     }
 
     val subtasks = if (task != null) vm.subtasksOf(task.id).collectAsState(initial = emptyList()).value else emptyList()
@@ -113,8 +113,11 @@ fun TaskEditor(
 
     fun setDate(ms: Long) {
         val d = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
-        val hour = if (dueAt != null) Dates.localDate(dueAt!!).let { _ -> 9 } else 9
-        dueAt = Dates.toEpoch(d, hour, 0)
+        val old = dueAt
+        val oldTime = if (old != null)
+            Instant.ofEpochMilli(old).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+        else java.time.LocalTime.of(9, 0)
+        dueAt = Dates.toEpoch(d, oldTime.hour, oldTime.minute)
         remind = true
     }
 

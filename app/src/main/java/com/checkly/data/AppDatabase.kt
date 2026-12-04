@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TaskTemplate::class,
         PomodoroSession::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -100,13 +100,26 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_task_lists_folderId ON task_lists(folderId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_tasks_completed_dueAt ON tasks(completed, dueAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_tasks_list_sort ON tasks(listId, sortOrder)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_tasks_pinned ON tasks(pinned)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_tasks_dueAt ON tasks(dueAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_subtasks_taskId ON subtasks(taskId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_task_tags_tagId ON task_tags(tagId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_pomodoro_taskId ON pomodoro_sessions(taskId)")
+            }
+        }
+
         fun get(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "checkly.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .build()
                     .also { INSTANCE = it }
             }

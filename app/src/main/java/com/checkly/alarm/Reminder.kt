@@ -15,7 +15,11 @@ import androidx.core.app.NotificationManagerCompat
 import com.checkly.MainActivity
 import com.checkly.data.AppDatabase
 import com.checkly.R
+import com.checkly.data.PomodoroSession
 import com.checkly.data.Task
+
+private fun reqCode(taskId: Long, salt: Int): Int =
+    ((taskId.hashCode() * 31 + salt) and 0x7FFFFFFF)
 
 class ReminderScheduler(private val context: Context) {
 
@@ -54,7 +58,7 @@ class ReminderScheduler(private val context: Context) {
             action = "com.checkly.REMIND.$taskId"
         }
         val pi = PendingIntent.getBroadcast(
-            context, taskId.toInt(), intent,
+            context, reqCode(taskId, 0), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         am.cancel(pi)
@@ -92,7 +96,7 @@ class ReminderScheduler(private val context: Context) {
             putExtra(ReminderReceiver.EXTRA_ID, task.id)
         }
         return PendingIntent.getBroadcast(
-            context, task.id.toInt(), intent,
+            context, reqCode(task.id, 0), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
@@ -113,7 +117,7 @@ class ReminderReceiver : BroadcastReceiver() {
         )
         val taskId = intent.getLongExtra(EXTRA_ID, 0L)
         val completePi = PendingIntent.getBroadcast(
-            context, (taskId * 2 + 1).toInt(),
+            context, reqCode(taskId, 1),
             Intent(context, ReminderActionReceiver::class.java).apply {
                 action = ReminderActionReceiver.ACTION_COMPLETE
                 putExtra(EXTRA_ID, taskId)
@@ -121,7 +125,7 @@ class ReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val snoozePi = PendingIntent.getBroadcast(
-            context, (taskId * 2 + 2).toInt(),
+            context, reqCode(taskId, 2),
             Intent(context, ReminderActionReceiver::class.java).apply {
                 action = ReminderActionReceiver.ACTION_SNOOZE
                 putExtra(EXTRA_ID, taskId)
@@ -140,7 +144,7 @@ class ReminderReceiver : BroadcastReceiver() {
             .addAction(0, "稍后 10 分钟", snoozePi)
             .build()
         try {
-            nm.notify((intent.getLongExtra(EXTRA_ID, 0).toInt()), n)
+            nm.notify(reqCode(intent.getLongExtra(EXTRA_ID, 0L), 0), n)
         } catch (_: SecurityException) {
         }
     }
@@ -170,7 +174,13 @@ class ReminderActionReceiver : BroadcastReceiver() {
             try {
                 val db = AppDatabase.get(context)
                 when (intent.action) {
-                    ACTION_COMPLETE -> db.taskDao().setCompleted(id, true, System.currentTimeMillis())
+                    ACTION_COMPLETE -> {
+                        val t = db.taskDao().getById(id)
+                        if (t != null) {
+                            db.taskDao().update(t.copy(completed = true, completedAt = System.currentTimeMillis(), status = 2))
+                        }
+                        ReminderScheduler(context).cancel(id)
+                    }
                     ACTION_SNOOZE -> {
                         val t = db.taskDao().getById(id)
                         if (t != null) {
@@ -180,7 +190,8 @@ class ReminderActionReceiver : BroadcastReceiver() {
                         }
                     }
                 }
-                NotificationManagerCompat.from(context).cancel(id.toInt())
+                NotificationManagerCompat.from(context).cancel(reqCode(id, 0))
+            } catch (_: Exception) {
             } finally {
                 pending.finish()
             }
@@ -194,11 +205,13 @@ class ReminderActionReceiver : BroadcastReceiver() {
 }
 
 class PomodoroScheduler(private val context: Context) {
-    fun schedule(minutes: Int) {
-        val at = System.currentTimeMillis() + minutes * 60_000L
+    fun scheduleSeconds(seconds: Long, taskId: Long?, minutes: Int) {
+        val at = System.currentTimeMillis() + seconds * 1000L
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val intent = Intent(context, PomodoroReceiver::class.java).apply {
             action = "com.checkly.POMODORO_DONE"
+            putExtra("taskId", taskId ?: -1L)
+            putExtra("minutes", minutes)
         }
         val pi = PendingIntent.getBroadcast(
             context, 888888, intent,
@@ -249,6 +262,25 @@ class PomodoroReceiver : BroadcastReceiver() {
         try {
             nm.notify(888888, n)
         } catch (_: SecurityException) {
+        }
+
+        val taskId = intent.getLongExtra("taskId", -1L)
+        val minutes = intent.getIntExtra("minutes", 25)
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                AppDatabase.get(context).pomodoroDao().insert(
+                    PomodoroSession(
+                        taskId = if (taskId > 0) taskId else null,
+                        startedAt = System.currentTimeMillis(),
+                        minutes = minutes,
+                        completed = true
+                    )
+                )
+            } catch (_: Exception) {
+            } finally {
+                pending.finish()
+            }
         }
     }
 }

@@ -93,6 +93,15 @@ interface TaskDao {
 
     @Query("SELECT * FROM tasks ORDER BY id")
     suspend fun getAll(): List<Task>
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM tasks WHERE listId = :listId")
+    suspend fun maxSortOrder(listId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM tasks WHERE pinned = 1 AND completed = 0")
+    suspend fun countPinned(): Int
+
+    @Query("SELECT * FROM tasks WHERE listId = :listId")
+    suspend fun getAllByList(listId: Long): List<Task>
 }
 
 @Dao
@@ -153,6 +162,9 @@ interface TagDao {
 
     @Query("SELECT * FROM task_tags")
     suspend fun getAllLinks(): List<TaskTagCrossRef>
+
+    @Query("SELECT tagId FROM task_tags WHERE taskId = :taskId")
+    suspend fun tagIdsForTask(taskId: Long): List<Long>
 }
 
 @Dao
@@ -179,7 +191,10 @@ interface HabitDao {
     suspend fun checkIn(item: HabitCheckIn)
 
     @Query("DELETE FROM habit_checkins WHERE habitId = :habitId AND date = :date")
-    suspend fun uncheck(habitId: Long, date: String)
+    suspend fun uncheck(habitId: Long, date: String): Int
+
+    @Query("DELETE FROM habit_checkins WHERE habitId = :habitId")
+    suspend fun deleteCheckIns(habitId: Long)
 
     @Query("SELECT * FROM habits ORDER BY id")
     suspend fun getAll(): List<Habit>
@@ -243,4 +258,7 @@ interface PomodoroDao {
 
     @Query("SELECT * FROM pomodoro_sessions ORDER BY id")
     suspend fun getAll(): List<PomodoroSession>
+
+    @Query("DELETE FROM pomodoro_sessions WHERE taskId = :taskId")
+    suspend fun deleteByTask(taskId: Long)
 }

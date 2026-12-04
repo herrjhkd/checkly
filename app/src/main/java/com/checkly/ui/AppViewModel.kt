@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.room.withTransaction
 import com.checkly.ChecklyApp
 import com.checkly.alarm.ReminderScheduler
 import com.checkly.data.DailyNote
@@ -151,8 +152,16 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteList(list: TaskList) = viewModelScope.launch {
-        db.taskDao().deleteByList(list.id)
-        db.taskListDao().delete(list)
+        db.withTransaction {
+            db.taskDao().getAllByList(list.id).forEach { t ->
+                scheduler.cancel(t.id)
+                db.subTaskDao().deleteByTask(t.id)
+                db.tagDao().unlinkAll(t.id)
+                db.pomodoroDao().deleteByTask(t.id)
+            }
+            db.taskDao().deleteByList(list.id)
+            db.taskListDao().delete(list)
+        }
     }
 
     fun addTask(
@@ -165,7 +174,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         repeatRule: String = "NONE",
         tagIds: List<Long> = emptyList()
     ) = viewModelScope.launch {
-        val order = db.taskDao().getByList(listId).size
+        val order = db.taskDao().maxSortOrder(listId) + 1
         val t = Task(
             listId = listId,
             sortOrder = order,
@@ -189,11 +198,12 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun togglePinned(task: Task) = viewModelScope.launch {
-        if (task.pinned) {
-            db.taskDao().update(task.copy(pinned = false))
-        } else {
-            val count = activeTasks.value.count { it.pinned }
-            if (count < 3) db.taskDao().update(task.copy(pinned = true))
+        db.withTransaction {
+            if (task.pinned) {
+                db.taskDao().update(task.copy(pinned = false))
+            } else if (db.taskDao().countPinned() < 3) {
+                db.taskDao().update(task.copy(pinned = true))
+            }
         }
     }
 
@@ -214,8 +224,12 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun deleteTask(task: Task) = viewModelScope.launch {
         scheduler.cancel(task.id)
-        db.subTaskDao().deleteByTask(task.id)
-        db.taskDao().delete(task)
+        db.withTransaction {
+            db.subTaskDao().deleteByTask(task.id)
+            db.tagDao().unlinkAll(task.id)
+            db.pomodoroDao().deleteByTask(task.id)
+            db.taskDao().delete(task)
+        }
     }
 
     fun setTaskStatus(task: Task, status: Int) = viewModelScope.launch {
@@ -250,6 +264,9 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
             db.subTaskDao().getByTask(task.id).forEach { s ->
                 db.subTaskDao().insert(s.copy(id = 0, taskId = newId, done = false))
             }
+            db.tagDao().tagIdsForTask(task.id).forEach { tid ->
+                db.tagDao().link(TaskTagCrossRef(newId, tid))
+            }
             scheduler.schedule(newTask.copy(id = newId))
         }
     }
@@ -268,7 +285,16 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteCompleted() = viewModelScope.launch {
-        allTasks.value.filter { it.completed }.forEach { db.taskDao().delete(it) }
+        val done = allTasks.value.filter { it.completed }
+        db.withTransaction {
+            done.forEach { t ->
+                scheduler.cancel(t.id)
+                db.subTaskDao().deleteByTask(t.id)
+                db.tagDao().unlinkAll(t.id)
+                db.pomodoroDao().deleteByTask(t.id)
+                db.taskDao().delete(t)
+            }
+        }
     }
 
     fun addHabit(name: String, color: Int) = viewModelScope.launch {
@@ -280,13 +306,15 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteHabit(habit: Habit) = viewModelScope.launch {
-        db.habitDao().delete(habit)
+        db.withTransaction {
+            db.habitDao().deleteCheckIns(habit.id)
+            db.habitDao().delete(habit)
+        }
     }
 
     fun toggleCheckIn(habitId: Long, dateKey: String) = viewModelScope.launch {
-        val exists = checkIns.value.any { it.habitId == habitId && it.date == dateKey }
-        if (exists) db.habitDao().uncheck(habitId, dateKey)
-        else db.habitDao().checkIn(HabitCheckIn(habitId = habitId, date = dateKey))
+        val deleted = db.habitDao().uncheck(habitId, dateKey)
+        if (deleted == 0) db.habitDao().checkIn(HabitCheckIn(habitId = habitId, date = dateKey))
     }
 
     fun subtasksOf(taskId: Long) = db.subTaskDao().observeByTask(taskId)
@@ -299,6 +327,8 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     suspend fun exportJson(): String = withContext(Dispatchers.IO) {
         val root = JSONObject()
+        root.put("schemaVersion", 2)
+        root.put("appVersion", "1.7")
         root.put("version", 1)
         root.put("exportedAt", System.currentTimeMillis())
         root.put("templates", JSONArray(db.templateDao().getAll().map {
@@ -350,85 +380,132 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun importJson(text: String): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val root = JSONObject(text)
-            db.clearAllTables()
-            val tplArr = root.optJSONArray("templates") ?: JSONArray()
-            for (i in 0 until tplArr.length()) {
-                val o = tplArr.getJSONObject(i)
-                db.templateDao().insert(TaskTemplate(o.getLong("id"), o.getString("name"), o.getString("items"), o.optInt("sortOrder", 0)))
-            }
-            val smartArr = root.optJSONArray("smartLists") ?: JSONArray()
-            for (i in 0 until smartArr.length()) {
-                val o = smartArr.getJSONObject(i)
-                db.smartListDao().insert(SmartList(o.getLong("id"), o.getString("name"), o.getString("query"), o.optInt("sortOrder", 0)))
-            }
-            val folderArr = root.optJSONArray("folders") ?: JSONArray()
-            for (i in 0 until folderArr.length()) {
-                val o = folderArr.getJSONObject(i)
-                db.folderDao().insert(Folder(o.getLong("id"), o.getString("name"), o.optInt("sortOrder", 0)))
-            }
-            val lists = root.optJSONArray("lists") ?: JSONArray()
-            for (i in 0 until lists.length()) {
-                val o = lists.getJSONObject(i)
-                db.taskListDao().insert(TaskList(o.getLong("id"), o.getString("name"), o.getInt("color"),
-                    o.optString("icon", "list"), o.optInt("sortOrder", 0), o.optLong("createdAt", System.currentTimeMillis()),
-                    o.optLong("folderId", 0)))
-            }
+            val schema = if (root.has("schemaVersion")) root.getInt("schemaVersion") else root.optInt("version", 1)
+            if (schema !in 1..2) return@withContext false
+
+            val lists = root.optJSONArray("lists") ?: return@withContext false
             val tasks = root.optJSONArray("tasks") ?: JSONArray()
+            val subs = root.optJSONArray("subtasks") ?: JSONArray()
+            val tags = root.optJSONArray("tags") ?: JSONArray()
+            val links = root.optJSONArray("links") ?: JSONArray()
+
+            val listIds = (0 until lists.length()).map { lists.getJSONObject(it).getLong("id") }.toSet()
+            val taskIds = (0 until tasks.length()).map { tasks.getJSONObject(it).getLong("id") }.toSet()
+            val tagIds = (0 until tags.length()).map { tags.getJSONObject(it).getLong("id") }.toSet()
+
             for (i in 0 until tasks.length()) {
                 val o = tasks.getJSONObject(i)
-                db.taskDao().insert(Task(o.getLong("id"), o.getLong("listId"), o.getString("title"),
-                    o.optString("note", ""),
-                    if (o.isNull("dueAt")) null else o.getLong("dueAt"),
-                    if (o.isNull("remindAt")) null else o.getLong("remindAt"),
-                    o.optInt("priority", 0), o.optString("repeatRule", "NONE"),
-                    o.optBoolean("completed", false),
-                    if (o.isNull("completedAt")) null else o.getLong("completedAt"),
-                    o.optLong("createdAt", System.currentTimeMillis()), o.optInt("sortOrder", 0),
-                    o.optBoolean("pinned", false), o.optInt("status", 0)))
+                if (o.getString("title").isBlank()) return@withContext false
+                if (!listIds.contains(o.getLong("listId"))) return@withContext false
             }
-            val subs = root.optJSONArray("subtasks") ?: JSONArray()
             for (i in 0 until subs.length()) {
-                val o = subs.getJSONObject(i)
-                db.subTaskDao().insert(SubTask(o.getLong("id"), o.getLong("taskId"), o.getString("title"),
-                    o.optBoolean("done", false), o.optInt("sortOrder", 0)))
+                if (!taskIds.contains(subs.getJSONObject(i).getLong("taskId"))) return@withContext false
             }
-            val tags = root.optJSONArray("tags") ?: JSONArray()
-            for (i in 0 until tags.length()) {
-                val o = tags.getJSONObject(i)
-                db.tagDao().insert(Tag(o.getLong("id"), o.getString("name"), o.getInt("color")))
-            }
-            val links = root.optJSONArray("links") ?: JSONArray()
             for (i in 0 until links.length()) {
                 val o = links.getJSONObject(i)
-                db.tagDao().link(com.checkly.data.TaskTagCrossRef(o.getLong("taskId"), o.getLong("tagId")))
+                if (!taskIds.contains(o.getLong("taskId")) || !tagIds.contains(o.getLong("tagId"))) return@withContext false
             }
-            val habits = root.optJSONArray("habits") ?: JSONArray()
-            for (i in 0 until habits.length()) {
-                val o = habits.getJSONObject(i)
-                db.habitDao().insert(Habit(o.getLong("id"), o.getString("name"), o.getInt("color"),
-                    o.optString("icon", "star"), o.optLong("createdAt", System.currentTimeMillis())))
+
+            db.withTransaction {
+                val w = db.openHelper.writableDatabase
+                listOf(
+                    "tasks", "subtasks", "task_tags", "tags", "habits", "habit_checkins",
+                    "task_lists", "folders", "templates", "smart_lists", "daily_notes", "pomodoro_sessions"
+                ).forEach { w.execSQL("DELETE FROM `$it`") }
+
+                (root.optJSONArray("templates") ?: JSONArray()).let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        db.templateDao().insert(TaskTemplate(o.getLong("id"), o.getString("name"), o.getString("items"), o.optInt("sortOrder", 0)))
+                    }
+                }
+                (root.optJSONArray("smartLists") ?: JSONArray()).let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        db.smartListDao().insert(SmartList(o.getLong("id"), o.getString("name"), o.getString("query"), o.optInt("sortOrder", 0)))
+                    }
+                }
+                (root.optJSONArray("folders") ?: JSONArray()).let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        db.folderDao().insert(Folder(o.getLong("id"), o.getString("name"), o.optInt("sortOrder", 0)))
+                    }
+                }
+                for (i in 0 until lists.length()) {
+                    val o = lists.getJSONObject(i)
+                    db.taskListDao().insert(TaskList(o.getLong("id"), o.getString("name"), o.getInt("color"),
+                        o.optString("icon", "list"), o.optInt("sortOrder", 0), o.optLong("createdAt", System.currentTimeMillis()),
+                        o.optLong("folderId", 0)))
+                }
+                for (i in 0 until tasks.length()) {
+                    val o = tasks.getJSONObject(i)
+                    db.taskDao().insert(Task(o.getLong("id"), o.getLong("listId"), o.getString("title"),
+                        o.optString("note", ""),
+                        if (o.isNull("dueAt")) null else o.getLong("dueAt"),
+                        if (o.isNull("remindAt")) null else o.getLong("remindAt"),
+                        o.optInt("priority", 0), o.optString("repeatRule", "NONE"),
+                        o.optBoolean("completed", false),
+                        if (o.isNull("completedAt")) null else o.getLong("completedAt"),
+                        o.optLong("createdAt", System.currentTimeMillis()), o.optInt("sortOrder", 0),
+                        o.optBoolean("pinned", false), o.optInt("status", 0)))
+                }
+                for (i in 0 until subs.length()) {
+                    val o = subs.getJSONObject(i)
+                    db.subTaskDao().insert(SubTask(o.getLong("id"), o.getLong("taskId"), o.getString("title"),
+                        o.optBoolean("done", false), o.optInt("sortOrder", 0)))
+                }
+                for (i in 0 until tags.length()) {
+                    val o = tags.getJSONObject(i)
+                    db.tagDao().insert(Tag(o.getLong("id"), o.getString("name"), o.getInt("color")))
+                }
+                for (i in 0 until links.length()) {
+                    val o = links.getJSONObject(i)
+                    db.tagDao().link(TaskTagCrossRef(o.getLong("taskId"), o.getLong("tagId")))
+                }
+                (root.optJSONArray("habits") ?: JSONArray()).let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        db.habitDao().insert(Habit(o.getLong("id"), o.getString("name"), o.getInt("color"),
+                            o.optString("icon", "star"), o.optLong("createdAt", System.currentTimeMillis())))
+                    }
+                }
+                (root.optJSONArray("checkins") ?: JSONArray()).let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        db.habitDao().checkIn(HabitCheckIn(o.getLong("habitId"), o.getString("date"), o.optLong("checkedAt", System.currentTimeMillis())))
+                    }
+                }
+                (root.optJSONArray("notes") ?: JSONArray()).let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        db.dailyNoteDao().upsert(DailyNote(o.getString("date"), o.getString("content"), o.optLong("updatedAt", System.currentTimeMillis())))
+                    }
+                }
+                (root.optJSONArray("sessions") ?: JSONArray()).let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        db.pomodoroDao().insert(PomodoroSession(o.getLong("id"),
+                            if (o.isNull("taskId")) null else o.getLong("taskId"),
+                            o.getLong("startedAt"), o.getInt("minutes"), o.optBoolean("completed", false)))
+                    }
+                }
+
+                if (db.taskListDao().count() == 0) {
+                    db.taskListDao().insert(TaskList(name = "收件箱", color = 0xFFFF6B6B.toInt(), icon = "inbox", sortOrder = 0))
+                    db.taskListDao().insert(TaskList(name = "工作", color = 0xFF2EC4B6.toInt(), icon = "work", sortOrder = 1))
+                    db.taskListDao().insert(TaskList(name = "生活", color = 0xFFFFC93C.toInt(), icon = "home", sortOrder = 2))
+                }
             }
-            val checkins = root.optJSONArray("checkins") ?: JSONArray()
-            for (i in 0 until checkins.length()) {
-                val o = checkins.getJSONObject(i)
-                db.habitDao().checkIn(HabitCheckIn(o.getLong("habitId"), o.getString("date"), o.optLong("checkedAt", System.currentTimeMillis())))
-            }
-            val notes = root.optJSONArray("notes") ?: JSONArray()
-            for (i in 0 until notes.length()) {
-                val o = notes.getJSONObject(i)
-                db.dailyNoteDao().upsert(DailyNote(o.getString("date"), o.getString("content"), o.optLong("updatedAt", System.currentTimeMillis())))
-            }
-            val sessions = root.optJSONArray("sessions") ?: JSONArray()
-            for (i in 0 until sessions.length()) {
-                val o = sessions.getJSONObject(i)
-                db.pomodoroDao().insert(PomodoroSession(o.getLong("id"),
-                    if (o.isNull("taskId")) null else o.getLong("taskId"),
-                    o.getLong("startedAt"), o.getInt("minutes"), o.optBoolean("completed", false)))
-            }
+
+            db.taskDao().getAll()
+                .filter { !it.completed && it.remindAt != null && it.remindAt > System.currentTimeMillis() }
+                .forEach { scheduler.schedule(it) }
             true
-        }.getOrDefault(false)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun savePomodoro(taskId: Long?, minutes: Int, completed: Boolean) = viewModelScope.launch {
