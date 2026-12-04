@@ -51,14 +51,13 @@ fun SearchScreen(
     var tagFilter by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val listMap = lists.associateBy { it.id }
     val taskTags = links.groupBy({ it.taskId }, { it.tagId })
-    val subtasks by vm.allSubtasks.collectAsState()
-    val progress = remember(subtasks) { subtasks.groupBy { it.taskId }.mapValues { (_, v) -> v.count { it.done } to v.size } }
+    val progress by vm.subtaskProgress.collectAsState()
 
     val results = tasks.filter {
         val text = query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true)
         val tagOk = tagFilter.isEmpty() || (taskTags[it.id]?.any { id -> id in tagFilter } == true)
         text && tagOk
-    }.sortedBy { it.completed }
+    }.sortedBy { it.completed }.take(200)
 
     Column(Modifier.fillMaxSize()) {
         Row(

@@ -55,8 +55,7 @@ fun CalendarScreen(vm: AppViewModel, onOpenTask: (Task) -> Unit) {
     var weekMode by remember { mutableStateOf(false) }
     val tasks by vm.allTasks.collectAsState()
     val lists by vm.lists.collectAsState()
-    val subtasks by vm.allSubtasks.collectAsState()
-    val progress = remember(subtasks) { subtasks.groupBy { it.taskId }.mapValues { (_, v) -> v.count { it.done } to v.size } }
+    val progress by vm.subtaskProgress.collectAsState()
     val listMap = lists.associateBy { it.id }
 
     val pendingByDate = tasks.filter { !it.completed && it.dueAt != null }

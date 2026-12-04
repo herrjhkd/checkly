@@ -42,9 +42,9 @@ class ChecklyWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val db = AppDatabase.get(context)
         val today = LocalDate.now()
-        val items = db.taskDao().getAll()
-            .filter { !it.completed && it.dueAt != null && Dates.localDate(it.dueAt!!) == today }
-            .map { it.id to it.title }
+        val start = Dates.toEpoch(today, 0, 0)
+        val end = start + 24 * 3600_000L
+        val items = db.taskDao().getDueBetween(start, end).map { it.id to it.title }
         provideContent { WidgetContent(context, items) }
     }
 }

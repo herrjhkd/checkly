@@ -79,8 +79,9 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         app.settingsDataStore.edit { it[DARK_MODE] = value }
     }
 
-    val allSubtasks: StateFlow<List<SubTask>> = db.subTaskDao().observeAll()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val subtaskProgress: StateFlow<Map<Long, Pair<Int, Int>>> = db.subTaskDao().observeProgress()
+        .map { list -> list.associate { it.taskId to (it.doneCount to it.total) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     val tags: StateFlow<List<Tag>> = db.tagDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

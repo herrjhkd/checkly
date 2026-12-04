@@ -54,8 +54,7 @@ fun ListDetailScreen(
     val lists by vm.lists.collectAsState()
     val list = lists.firstOrNull { it.id == listId }
     val listTasks = tasks.filter { it.listId == listId }.sortedBy { it.sortOrder }
-    val subtasks by vm.allSubtasks.collectAsState()
-    val progress = remember(subtasks) { subtasks.groupBy { it.taskId }.mapValues { (_, v) -> v.count { it.done } to v.size } }
+    val progress by vm.subtaskProgress.collectAsState()
     var menuTask by remember { mutableStateOf<Task?>(null) }
 
     Box(Modifier.fillMaxSize()) {

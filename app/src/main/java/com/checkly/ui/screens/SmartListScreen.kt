@@ -44,9 +44,8 @@ fun SmartListScreen(
     val all by vm.allTasks.collectAsState()
     val links by vm.tagLinks.collectAsState()
     val lists by vm.lists.collectAsState()
-    val subtasks by vm.allSubtasks.collectAsState()
     val smart = smartLists.firstOrNull { it.id == smartListId }
-    val progress = remember(subtasks) { subtasks.groupBy { it.taskId }.mapValues { (_, v) -> v.count { it.done } to v.size } }
+    val progress by vm.subtaskProgress.collectAsState()
     val listMap = lists.associateBy { it.id }
     val taskTags = links.groupBy({ it.taskId }, { it.tagId })
     val today = LocalDate.now()

@@ -81,10 +81,7 @@ fun TodayScreen(
 ) {
     val tasks by vm.activeTasks.collectAsState()
     val lists by vm.lists.collectAsState()
-    val subtasks by vm.allSubtasks.collectAsState()
-    val progress = remember(subtasks) {
-        subtasks.groupBy { it.taskId }.mapValues { (_, v) -> v.count { it.done } to v.size }
-    }
+    val progress by vm.subtaskProgress.collectAsState()
     val keyboard = LocalSoftwareKeyboardController.current
     val ctx = LocalContext.current
     var quick by remember { mutableStateOf("") }

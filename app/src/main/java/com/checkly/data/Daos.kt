@@ -102,7 +102,16 @@ interface TaskDao {
 
     @Query("SELECT * FROM tasks WHERE listId = :listId")
     suspend fun getAllByList(listId: Long): List<Task>
+
+    @Query("SELECT * FROM tasks WHERE completed = 0 AND dueAt >= :start AND dueAt < :end ORDER BY dueAt")
+    suspend fun getDueBetween(start: Long, end: Long): List<Task>
 }
+
+data class SubTaskProgress(
+    val taskId: Long,
+    val total: Int,
+    val doneCount: Int
+)
 
 @Dao
 interface SubTaskDao {
@@ -132,6 +141,9 @@ interface SubTaskDao {
 
     @Query("SELECT * FROM subtasks ORDER BY id")
     suspend fun getAll(): List<SubTask>
+
+    @Query("SELECT taskId, COUNT(*) AS total, SUM(CASE WHEN done THEN 1 ELSE 0 END) AS doneCount FROM subtasks GROUP BY taskId")
+    fun observeProgress(): Flow<List<SubTaskProgress>>
 }
 
 @Dao
