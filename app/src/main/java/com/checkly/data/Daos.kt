@@ -189,6 +189,48 @@ interface HabitDao {
 }
 
 @Dao
+interface TemplateDao {
+    @Query("SELECT * FROM templates ORDER BY sortOrder, id")
+    fun observeAll(): Flow<List<TaskTemplate>>
+
+    @Insert
+    suspend fun insert(template: TaskTemplate): Long
+
+    @Delete
+    suspend fun delete(template: TaskTemplate)
+
+    @Query("SELECT * FROM templates ORDER BY id")
+    suspend fun getAll(): List<TaskTemplate>
+}
+
+@Dao
+interface SmartListDao {
+    @Query("SELECT * FROM smart_lists ORDER BY sortOrder, id")
+    fun observeAll(): Flow<List<SmartList>>
+
+    @Insert
+    suspend fun insert(list: SmartList): Long
+
+    @Delete
+    suspend fun delete(list: SmartList)
+
+    @Query("SELECT * FROM smart_lists ORDER BY id")
+    suspend fun getAll(): List<SmartList>
+}
+
+@Dao
+interface DailyNoteDao {
+    @Query("SELECT * FROM daily_notes WHERE date = :date")
+    suspend fun get(date: String): DailyNote?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(note: DailyNote)
+
+    @Query("SELECT * FROM daily_notes ORDER BY date")
+    suspend fun getAll(): List<DailyNote>
+}
+
+@Dao
 interface PomodoroDao {
     @Query("SELECT * FROM pomodoro_sessions ORDER BY startedAt DESC LIMIT 200")
     fun observeRecent(): Flow<List<PomodoroSession>>

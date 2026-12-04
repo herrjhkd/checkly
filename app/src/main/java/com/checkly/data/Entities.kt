@@ -35,7 +35,8 @@ data class Task(
     val completedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val sortOrder: Int = 0,
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    val status: Int = 0
 )
 
 @Entity(tableName = "subtasks")
@@ -74,6 +75,29 @@ data class HabitCheckIn(
     val habitId: Long,
     val date: String,
     val checkedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "templates")
+data class TaskTemplate(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val items: String,
+    val sortOrder: Int = 0
+)
+
+@Entity(tableName = "smart_lists")
+data class SmartList(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val query: String,
+    val sortOrder: Int = 0
+)
+
+@Entity(tableName = "daily_notes")
+data class DailyNote(
+    @PrimaryKey val date: String,
+    val content: String,
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "pomodoro_sessions")

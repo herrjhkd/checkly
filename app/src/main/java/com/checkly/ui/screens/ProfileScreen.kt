@@ -58,7 +58,7 @@ import com.checkly.util.Dates
 import java.time.LocalDate
 
 @Composable
-fun ProfileScreen(vm: AppViewModel, onOpenCompleted: () -> Unit, onOpenStats: () -> Unit) {
+fun ProfileScreen(vm: AppViewModel, onOpenCompleted: () -> Unit, onOpenStats: () -> Unit, onOpenTemplates: () -> Unit) {
     val allTasks by vm.allTasks.collectAsState()
     val sessions by vm.sessions.collectAsState()
     val habits by vm.habits.collectAsState()
@@ -153,6 +153,13 @@ fun ProfileScreen(vm: AppViewModel, onOpenCompleted: () -> Unit, onOpenStats: ()
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("统计", modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
+                }
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpenTemplates() }.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("任务模板", modifier = Modifier.weight(1f))
                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
                 }
             }

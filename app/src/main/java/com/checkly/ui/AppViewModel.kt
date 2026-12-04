@@ -11,16 +11,20 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.checkly.ChecklyApp
 import com.checkly.alarm.ReminderScheduler
+import com.checkly.data.DailyNote
 import com.checkly.data.Folder
 import com.checkly.data.Habit
+import com.checkly.data.SmartList
 import com.checkly.data.HabitCheckIn
 import com.checkly.data.PomodoroSession
 import com.checkly.data.SubTask
 import com.checkly.data.Tag
 import com.checkly.data.Task
+import com.checkly.data.TaskTemplate
 import com.checkly.data.TaskList
 import com.checkly.data.TaskTagCrossRef
 import com.checkly.util.Dates
+import com.checkly.util.SmartQuery
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,6 +41,12 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private val db = (app as ChecklyApp).database
     private val scheduler = ReminderScheduler(app)
+
+    val templates: StateFlow<List<TaskTemplate>> = db.templateDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val smartLists: StateFlow<List<SmartList>> = db.smartListDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val folders: StateFlow<List<Folder>> = db.folderDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -90,6 +100,39 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     fun addList(name: String, color: Int) = viewModelScope.launch {
         val order = lists.value.size
         db.taskListDao().insert(TaskList(name = name, color = color, sortOrder = order))
+    }
+
+    fun addTemplate(name: String, titles: List<String>) = viewModelScope.launch {
+        val arr = org.json.JSONArray()
+        titles.forEach { arr.put(it) }
+        db.templateDao().insert(TaskTemplate(name = name, items = arr.toString(), sortOrder = templates.value.size))
+    }
+
+    fun deleteTemplate(t: TaskTemplate) = viewModelScope.launch {
+        db.templateDao().delete(t)
+    }
+
+    fun applyTemplate(t: TaskTemplate) = viewModelScope.launch {
+        val listId = lists.value.firstOrNull()?.id ?: return@launch
+        val arr = runCatching { org.json.JSONArray(t.items) }.getOrNull() ?: return@launch
+        val due = Dates.todayStart() + 9 * 3600_000L
+        for (i in 0 until arr.length()) {
+            val title = arr.optString(i, "")
+            if (title.isNotBlank()) {
+                val task = Task(listId = listId, title = title, dueAt = due)
+                db.taskDao().insert(task)
+            }
+        }
+    }
+
+    fun addSmartList(name: String, query: SmartQuery.Query) = viewModelScope.launch {
+        db.smartListDao().insert(
+            SmartList(name = name, query = SmartQuery.toJson(query), sortOrder = smartLists.value.size)
+        )
+    }
+
+    fun deleteSmartList(list: SmartList) = viewModelScope.launch {
+        db.smartListDao().delete(list)
     }
 
     fun addFolder(name: String) = viewModelScope.launch {
@@ -175,13 +218,23 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         db.taskDao().delete(task)
     }
 
+    fun setTaskStatus(task: Task, status: Int) = viewModelScope.launch {
+        if (status == 2) {
+            db.taskDao().update(task.copy(status = 2, completed = true, completedAt = System.currentTimeMillis()))
+            scheduler.cancel(task.id)
+        } else {
+            db.taskDao().update(task.copy(status = status, completed = false, completedAt = null))
+            scheduler.schedule(task.copy(completed = false))
+        }
+    }
+
     fun toggleTask(task: Task) = viewModelScope.launch {
         if (task.completed) {
-            db.taskDao().setCompleted(task.id, false, null)
+            db.taskDao().update(task.copy(completed = false, completedAt = null, status = 0))
             scheduler.schedule(task.copy(completed = false))
             return@launch
         }
-        db.taskDao().setCompleted(task.id, true, System.currentTimeMillis())
+        db.taskDao().update(task.copy(status = 2, completed = true, completedAt = System.currentTimeMillis()))
         scheduler.cancel(task.id)
         if (task.repeatRule != "NONE" && task.dueAt != null) {
             val next = Dates.nextOccurrence(task.dueAt, task.repeatRule) ?: return@launch
@@ -238,10 +291,22 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun subtasksOf(taskId: Long) = db.subTaskDao().observeByTask(taskId)
 
+    suspend fun loadNote(date: String): DailyNote? = db.dailyNoteDao().get(date)
+
+    fun saveNote(date: String, content: String) = viewModelScope.launch {
+        db.dailyNoteDao().upsert(DailyNote(date = date, content = content, updatedAt = System.currentTimeMillis()))
+    }
+
     suspend fun exportJson(): String = withContext(Dispatchers.IO) {
         val root = JSONObject()
         root.put("version", 1)
         root.put("exportedAt", System.currentTimeMillis())
+        root.put("templates", JSONArray(db.templateDao().getAll().map {
+            JSONObject().put("id", it.id).put("name", it.name).put("items", it.items).put("sortOrder", it.sortOrder)
+        }))
+        root.put("smartLists", JSONArray(db.smartListDao().getAll().map {
+            JSONObject().put("id", it.id).put("name", it.name).put("query", it.query).put("sortOrder", it.sortOrder)
+        }))
         root.put("folders", JSONArray(db.folderDao().getAll().map {
             JSONObject().put("id", it.id).put("name", it.name).put("sortOrder", it.sortOrder)
         }))
@@ -254,7 +319,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
             JSONObject().put("id", it.id).put("listId", it.listId).put("title", it.title)
                 .put("note", it.note).put("dueAt", it.dueAt).put("remindAt", it.remindAt)
                 .put("priority", it.priority).put("repeatRule", it.repeatRule)
-                .put("completed", it.completed).put("completedAt", it.completedAt)
+                .put("completed", it.completed).put("completedAt", it.completedAt).put("status", it.status)
                 .put("createdAt", it.createdAt).put("sortOrder", it.sortOrder).put("pinned", it.pinned)
         }))
         root.put("subtasks", JSONArray(db.subTaskDao().getAll().map {
@@ -274,6 +339,9 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         root.put("checkins", JSONArray(db.habitDao().getAllCheckIns().map {
             JSONObject().put("habitId", it.habitId).put("date", it.date).put("checkedAt", it.checkedAt)
         }))
+        root.put("notes", JSONArray(db.dailyNoteDao().getAll().map {
+            JSONObject().put("date", it.date).put("content", it.content).put("updatedAt", it.updatedAt)
+        }))
         root.put("sessions", JSONArray(db.pomodoroDao().getAll().map {
             JSONObject().put("id", it.id).put("taskId", it.taskId).put("startedAt", it.startedAt)
                 .put("minutes", it.minutes).put("completed", it.completed)
@@ -285,6 +353,16 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         runCatching {
             val root = JSONObject(text)
             db.clearAllTables()
+            val tplArr = root.optJSONArray("templates") ?: JSONArray()
+            for (i in 0 until tplArr.length()) {
+                val o = tplArr.getJSONObject(i)
+                db.templateDao().insert(TaskTemplate(o.getLong("id"), o.getString("name"), o.getString("items"), o.optInt("sortOrder", 0)))
+            }
+            val smartArr = root.optJSONArray("smartLists") ?: JSONArray()
+            for (i in 0 until smartArr.length()) {
+                val o = smartArr.getJSONObject(i)
+                db.smartListDao().insert(SmartList(o.getLong("id"), o.getString("name"), o.getString("query"), o.optInt("sortOrder", 0)))
+            }
             val folderArr = root.optJSONArray("folders") ?: JSONArray()
             for (i in 0 until folderArr.length()) {
                 val o = folderArr.getJSONObject(i)
@@ -308,7 +386,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
                     o.optBoolean("completed", false),
                     if (o.isNull("completedAt")) null else o.getLong("completedAt"),
                     o.optLong("createdAt", System.currentTimeMillis()), o.optInt("sortOrder", 0),
-                    o.optBoolean("pinned", false)))
+                    o.optBoolean("pinned", false), o.optInt("status", 0)))
             }
             val subs = root.optJSONArray("subtasks") ?: JSONArray()
             for (i in 0 until subs.length()) {
@@ -336,6 +414,11 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
             for (i in 0 until checkins.length()) {
                 val o = checkins.getJSONObject(i)
                 db.habitDao().checkIn(HabitCheckIn(o.getLong("habitId"), o.getString("date"), o.optLong("checkedAt", System.currentTimeMillis())))
+            }
+            val notes = root.optJSONArray("notes") ?: JSONArray()
+            for (i in 0 until notes.length()) {
+                val o = notes.getJSONObject(i)
+                db.dailyNoteDao().upsert(DailyNote(o.getString("date"), o.getString("content"), o.optLong("updatedAt", System.currentTimeMillis())))
             }
             val sessions = root.optJSONArray("sessions") ?: JSONArray()
             for (i in 0 until sessions.length()) {

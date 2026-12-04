@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
@@ -75,7 +76,8 @@ fun TodayScreen(
     onOpenTask: (Task) -> Unit,
     onNew: (Long) -> Unit,
     onPomodoro: () -> Unit,
-    onSearch: () -> Unit
+    onSearch: () -> Unit,
+    onNote: () -> Unit
 ) {
     val tasks by vm.activeTasks.collectAsState()
     val lists by vm.lists.collectAsState()
@@ -130,6 +132,9 @@ fun TodayScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(weekdayCn(now), style = MaterialTheme.typography.bodyMedium, color = Muted)
+                    }
+                    IconButton(onClick = onNote) {
+                        Icon(Icons.Default.EditNote, contentDescription = "每日笔记", tint = Muted)
                     }
                     IconButton(onClick = onSearch) {
                         Icon(Icons.Default.Search, contentDescription = "搜索", tint = Muted)
@@ -207,7 +212,7 @@ fun TodayScreen(
             if (overdue.isNotEmpty()) {
                 item { SectionHeader("已逾期", overdue.size) }
                 items(overdue, key = { it.id }) { t ->
-                    TaskBox(t, listMap, progress, menuTask, { menuTask = it }, { menuTask = null }, { onOpenTask(t) }, { vm.toggleTask(t) }, pinnedCount, { vm.togglePinned(it) }, ::toast)
+                    TaskBox(t, listMap, progress, menuTask, { menuTask = it }, { menuTask = null }, { onOpenTask(t) }, { vm.toggleTask(t) }, pinnedCount, { vm.togglePinned(it) }, { st -> vm.setTaskStatus(t, st) }, ::toast)
                 }
             }
             item { SectionHeader("今天", todayList.size) }
@@ -222,12 +227,12 @@ fun TodayScreen(
                 }
             }
             items(todayList, key = { it.id }) { t ->
-                TaskBox(t, listMap, progress, menuTask, { menuTask = it }, { menuTask = null }, { onOpenTask(t) }, { vm.toggleTask(t) }, pinnedCount, { vm.togglePinned(it) }, ::toast)
+                TaskBox(t, listMap, progress, menuTask, { menuTask = it }, { menuTask = null }, { onOpenTask(t) }, { vm.toggleTask(t) }, pinnedCount, { vm.togglePinned(it) }, { st -> vm.setTaskStatus(t, st) }, ::toast)
             }
             if (noDate.isNotEmpty()) {
                 item { SectionHeader("待安排", noDate.size) }
                 items(noDate, key = { it.id }) { t ->
-                    TaskBox(t, listMap, progress, menuTask, { menuTask = it }, { menuTask = null }, { onOpenTask(t) }, { vm.toggleTask(t) }, pinnedCount, { vm.togglePinned(it) }, ::toast)
+                    TaskBox(t, listMap, progress, menuTask, { menuTask = it }, { menuTask = null }, { onOpenTask(t) }, { vm.toggleTask(t) }, pinnedCount, { vm.togglePinned(it) }, { st -> vm.setTaskStatus(t, st) }, ::toast)
                 }
             }
             item { Spacer(Modifier.height(150.dp)) }
@@ -333,6 +338,7 @@ private fun TaskBox(
     onToggle: () -> Unit,
     pinnedCount: Int,
     onPin: (Task) -> Unit,
+    onStatus: (Int) -> Unit,
     toast: (String) -> Unit
 ) {
     Box {
@@ -344,6 +350,13 @@ private fun TaskBox(
             progress = progress[t.id]
         )
         DropdownMenu(expanded = menuTask?.id == t.id, onDismissRequest = onDismiss) {
+            DropdownMenuItem(
+                text = { Text(if (t.status == 1) "标记为待办" else "标记为进行中") },
+                onClick = {
+                    onStatus(if (t.status == 1) 0 else 1)
+                    onDismiss()
+                }
+            )
             DropdownMenuItem(
                 text = { Text(if (t.pinned) "取消重点" else "设为重点") },
                 onClick = {

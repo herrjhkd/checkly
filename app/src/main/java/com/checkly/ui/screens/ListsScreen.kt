@@ -23,16 +23,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,18 +60,21 @@ import com.checkly.ui.theme.Mint
 import com.checkly.ui.theme.Muted
 import com.checkly.ui.theme.Sky
 import com.checkly.ui.theme.Sun
+import com.checkly.util.SmartQuery
 
 val pickerColors = listOf(Coral, Mint, Sun, Sky, Grape, Leaf)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ListsScreen(vm: AppViewModel, onOpenList: (Long) -> Unit) {
+fun ListsScreen(vm: AppViewModel, onOpenList: (Long) -> Unit, onOpenSmart: (Long) -> Unit) {
     val lists by vm.lists.collectAsState()
     val folders by vm.folders.collectAsState()
+    val smartLists by vm.smartLists.collectAsState()
     val tasks by vm.activeTasks.collectAsState()
     var showAdd by remember { mutableStateOf(false) }
     var showAddFolder by remember { mutableStateOf(false) }
     var menuList by remember { mutableStateOf<TaskList?>(null) }
+    var showAddSmart by remember { mutableStateOf(false) }
 
     fun countOf(listId: Long) = tasks.count { it.listId == listId }
 
@@ -81,8 +87,39 @@ fun ListsScreen(vm: AppViewModel, onOpenList: (Long) -> Unit) {
                 ) {
                     Text("我的清单", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { showAddSmart = true }) {
+                        Icon(Icons.Default.FilterList, contentDescription = "新建智能清单", tint = Muted)
+                    }
                     IconButton(onClick = { showAddFolder = true }) {
                         Icon(Icons.Default.CreateNewFolder, contentDescription = "新建文件夹", tint = Muted)
+                    }
+                }
+            }
+            if (smartLists.isNotEmpty()) {
+                item {
+                    Text(
+                        "智能清单",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Muted,
+                        modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 2.dp)
+                    )
+                }
+                items(smartLists, key = { "s${it.id}" }) { sl ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp)
+                            .clickable { onOpenSmart(sl.id) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.FilterList, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(sl.name, modifier = Modifier.weight(1f))
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
+                        }
                     }
                 }
             }
@@ -190,6 +227,10 @@ fun ListsScreen(vm: AppViewModel, onOpenList: (Long) -> Unit) {
             dismissButton = { TextButton(onClick = { showAddFolder = false }) { Text("取消") } }
         )
     }
+
+    if (showAddSmart) {
+        SmartListDialog(vm, lists) { showAddSmart = false }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -235,4 +276,77 @@ private fun ListRow(
             }
         }
     }
+
+
+
+}
+
+@Composable
+private fun SmartListDialog(vm: AppViewModel, lists: List<TaskList>, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var selectedLists by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var priorityMin by remember { mutableStateOf(0) }
+    var dueRange by remember { mutableStateOf("ALL") }
+    var includeDone by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("新建智能清单") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    placeholder = { Text("名称，如：本周重点") },
+                    shape = RoundedCornerShape(12.dp)
+                )
+                Spacer(Modifier.height(10.dp))
+                Text("清单（不选=全部）", style = MaterialTheme.typography.labelSmall, color = Muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    lists.forEach { l ->
+                        FilterChip(
+                            selected = l.id in selectedLists,
+                            onClick = {
+                                selectedLists = if (l.id in selectedLists) selectedLists - l.id else selectedLists + l.id
+                            },
+                            label = { Text(l.name) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("优先级", style = MaterialTheme.typography.labelSmall, color = Muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "不限", 2 to "中以上", 3 to "仅高").forEach { (v, n) ->
+                        FilterChip(selected = priorityMin == v, onClick = { priorityMin = v }, label = { Text(n) })
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("时间", style = MaterialTheme.typography.labelSmall, color = Muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("ALL" to "全部", "TODAY" to "今天", "WEEK" to "本周", "OVERDUE" to "已逾期").forEach { (v, n) ->
+                        FilterChip(selected = dueRange == v, onClick = { dueRange = v }, label = { Text(n) })
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                    Text("包含已完成", modifier = Modifier.weight(1f))
+                    Switch(checked = includeDone, onCheckedChange = { includeDone = it })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (name.isNotBlank()) {
+                    vm.addSmartList(
+                        name.trim(),
+                        SmartQuery.Query(
+                            listIds = selectedLists.toList(),
+                            priorityMin = priorityMin,
+                            dueRange = dueRange,
+                            includeCompleted = includeDone
+                        )
+                    )
+                    onDismiss()
+                }
+            }) { Text("创建") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
 }

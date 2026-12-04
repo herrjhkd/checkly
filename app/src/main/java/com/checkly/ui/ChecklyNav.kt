@@ -33,10 +33,13 @@ import com.checkly.ui.screens.CompletedScreen
 import com.checkly.ui.screens.HabitsScreen
 import com.checkly.ui.screens.ListDetailScreen
 import com.checkly.ui.screens.ListsScreen
+import com.checkly.ui.screens.NoteScreen
 import com.checkly.ui.screens.PomodoroScreen
 import com.checkly.ui.screens.ProfileScreen
 import com.checkly.ui.screens.SearchScreen
+import com.checkly.ui.screens.SmartListScreen
 import com.checkly.ui.screens.StatsScreen
+import com.checkly.ui.screens.TemplatesScreen
 import com.checkly.ui.screens.TodayScreen
 
 @Composable
@@ -88,13 +91,15 @@ fun ChecklyNav(vm: AppViewModel) {
                     onOpenTask = { openTask(it) },
                     onNew = { newTask(it) },
                     onPomodoro = { nav.navigate("pomodoro") },
-                    onSearch = { nav.navigate("search") }
+                    onSearch = { nav.navigate("search") },
+                    onNote = { nav.navigate("note") }
                 )
             }
             composable("lists") {
                 ListsScreen(
                     vm = vm,
-                    onOpenList = { nav.navigate("list/$it") }
+                    onOpenList = { nav.navigate("list/$it") },
+                    onOpenSmart = { nav.navigate("smart/$it") }
                 )
             }
             composable("list/{id}") { entry ->
@@ -115,7 +120,8 @@ fun ChecklyNav(vm: AppViewModel) {
                 ProfileScreen(
                     vm = vm,
                     onOpenCompleted = { nav.navigate("completed") },
-                    onOpenStats = { nav.navigate("stats") }
+                    onOpenStats = { nav.navigate("stats") },
+                    onOpenTemplates = { nav.navigate("templates") }
                 )
             }
             composable("completed") {
@@ -126,6 +132,16 @@ fun ChecklyNav(vm: AppViewModel) {
             }
             composable("pomodoro") {
                 PomodoroScreen(vm = vm, onBack = { nav.popBackStack() })
+            }
+            composable("note") {
+                NoteScreen(vm = vm, onBack = { nav.popBackStack() }, onOpenTask = { openTask(it) })
+            }
+            composable("templates") {
+                TemplatesScreen(vm = vm, onBack = { nav.popBackStack() })
+            }
+            composable("smart/{id}") { entry ->
+                val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L
+                SmartListScreen(vm = vm, smartListId = id, onBack = { nav.popBackStack() }, onOpenTask = { openTask(it) })
             }
             composable("search") {
                 SearchScreen(

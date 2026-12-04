@@ -120,6 +120,10 @@ fun TaskRow(
                         Spacer(Modifier.width(8.dp))
                         Text("↻", color = Muted, fontSize = 11.sp)
                     }
+                    if (task.status == 1) {
+                        Spacer(Modifier.width(8.dp))
+                        Text("进行中", color = PriorityMid, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
                     if (progress != null && progress.second > 0) {
                         Spacer(Modifier.width(8.dp))
                         Text(
