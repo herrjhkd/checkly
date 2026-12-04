@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.checkly.data.Habit
 import com.checkly.ui.AppViewModel
 import com.checkly.ui.components.CheckCircle
 import com.checkly.ui.theme.Coral
@@ -52,6 +53,7 @@ fun HabitsScreen(vm: AppViewModel) {
     val habits by vm.habits.collectAsState()
     val checkIns by vm.checkIns.collectAsState()
     var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Habit?>(null) }
     val todayKey = Dates.dateKey(LocalDate.now())
     val today = LocalDate.now()
 
@@ -91,9 +93,9 @@ fun HabitsScreen(vm: AppViewModel) {
                                 contentAlignment = Alignment.Center
                             ) { Text("🔥") }
                             Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.weight(1f).clickable { editing = h }) {
                                 Text(h.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                Text("连续 $streak 天", style = MaterialTheme.typography.labelSmall, color = Muted)
+                                Text("连续 $streak 天 · 点名字编辑", style = MaterialTheme.typography.labelSmall, color = Muted)
                             }
                             CheckCircle(
                                 done = mine.contains(todayKey),
@@ -110,6 +112,23 @@ fun HabitsScreen(vm: AppViewModel) {
                                 Box(
                                     Modifier.size(20.dp).clip(RoundedCornerShape(6.dp))
                                         .background(if (checked) Color(h.color) else MaterialTheme.colorScheme.surfaceVariant)
+                                        .clickable { vm.toggleCheckIn(h.id, day.toString()) }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text("近 30 天", style = MaterialTheme.typography.labelSmall, color = Muted)
+                        Spacer(Modifier.height(4.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            for (i in 29 downTo 0) {
+                                val day = today.minusDays(i.toLong())
+                                val checked = mine.contains(day.toString())
+                                Box(
+                                    Modifier.weight(1f).height(9.dp).clip(RoundedCornerShape(3.dp))
+                                        .background(
+                                            if (checked) Color(h.color)
+                                            else MaterialTheme.colorScheme.surfaceVariant
+                                        )
                                 )
                             }
                         }
@@ -156,6 +175,51 @@ fun HabitsScreen(vm: AppViewModel) {
                 }) { Text("创建") }
             },
             dismissButton = { TextButton(onClick = { showAdd = false }) { Text("取消") } }
+        )
+    }
+
+    editing?.let { h ->
+        var name by remember(h.id) { mutableStateOf(h.name) }
+        var color by remember(h.id) { mutableStateOf(Color(h.color)) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("编辑习惯") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = name, onValueChange = { name = it },
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        pickerColors.forEach { c ->
+                            Box(
+                                Modifier.size(28.dp).clip(CircleShape).background(c)
+                                    .clickable { color = c },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (color == c) Text("✓", color = Color.White)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (name.isNotBlank()) {
+                        vm.updateHabit(h.copy(name = name.trim(), color = color.toArgb()))
+                        editing = null
+                    }
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { vm.deleteHabit(h); editing = null }) {
+                        Text("删除", color = MaterialTheme.colorScheme.error)
+                    }
+                    TextButton(onClick = { editing = null }) { Text("取消") }
+                }
+            }
         )
     }
 }

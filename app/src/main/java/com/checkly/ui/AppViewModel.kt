@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.checkly.ChecklyApp
 import com.checkly.alarm.ReminderScheduler
+import com.checkly.data.Folder
 import com.checkly.data.Habit
 import com.checkly.data.HabitCheckIn
 import com.checkly.data.PomodoroSession
@@ -36,6 +37,9 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private val db = (app as ChecklyApp).database
     private val scheduler = ReminderScheduler(app)
+
+    val folders: StateFlow<List<Folder>> = db.folderDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val lists: StateFlow<List<TaskList>> = db.taskListDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -88,6 +92,21 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         db.taskListDao().insert(TaskList(name = name, color = color, sortOrder = order))
     }
 
+    fun addFolder(name: String) = viewModelScope.launch {
+        db.folderDao().insert(Folder(name = name, sortOrder = folders.value.size))
+    }
+
+    fun deleteFolder(folder: Folder) = viewModelScope.launch {
+        lists.value.filter { it.folderId == folder.id }.forEach { l ->
+            db.folderDao().moveList(l.id, 0L)
+        }
+        db.folderDao().delete(folder)
+    }
+
+    fun moveListToFolder(listId: Long, folderId: Long) = viewModelScope.launch {
+        db.folderDao().moveList(listId, folderId)
+    }
+
     fun deleteList(list: TaskList) = viewModelScope.launch {
         db.taskDao().deleteByList(list.id)
         db.taskListDao().delete(list)
@@ -124,6 +143,15 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         db.tagDao().unlinkAll(task.id)
         tagIds.forEach { db.tagDao().link(TaskTagCrossRef(task.id, it)) }
         scheduler.schedule(task)
+    }
+
+    fun togglePinned(task: Task) = viewModelScope.launch {
+        if (task.pinned) {
+            db.taskDao().update(task.copy(pinned = false))
+        } else {
+            val count = activeTasks.value.count { it.pinned }
+            if (count < 3) db.taskDao().update(task.copy(pinned = true))
+        }
     }
 
     fun moveTask(task: Task, up: Boolean) = viewModelScope.launch {
@@ -194,6 +222,10 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         db.habitDao().insert(Habit(name = name, color = color))
     }
 
+    fun updateHabit(habit: Habit) = viewModelScope.launch {
+        db.habitDao().update(habit)
+    }
+
     fun deleteHabit(habit: Habit) = viewModelScope.launch {
         db.habitDao().delete(habit)
     }
@@ -210,16 +242,20 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         val root = JSONObject()
         root.put("version", 1)
         root.put("exportedAt", System.currentTimeMillis())
+        root.put("folders", JSONArray(db.folderDao().getAll().map {
+            JSONObject().put("id", it.id).put("name", it.name).put("sortOrder", it.sortOrder)
+        }))
         root.put("lists", JSONArray(db.taskListDao().getAll().map {
             JSONObject().put("id", it.id).put("name", it.name).put("color", it.color)
                 .put("icon", it.icon).put("sortOrder", it.sortOrder).put("createdAt", it.createdAt)
+                .put("folderId", it.folderId)
         }))
         root.put("tasks", JSONArray(db.taskDao().getAll().map {
             JSONObject().put("id", it.id).put("listId", it.listId).put("title", it.title)
                 .put("note", it.note).put("dueAt", it.dueAt).put("remindAt", it.remindAt)
                 .put("priority", it.priority).put("repeatRule", it.repeatRule)
                 .put("completed", it.completed).put("completedAt", it.completedAt)
-                .put("createdAt", it.createdAt).put("sortOrder", it.sortOrder)
+                .put("createdAt", it.createdAt).put("sortOrder", it.sortOrder).put("pinned", it.pinned)
         }))
         root.put("subtasks", JSONArray(db.subTaskDao().getAll().map {
             JSONObject().put("id", it.id).put("taskId", it.taskId).put("title", it.title)
@@ -249,11 +285,17 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         runCatching {
             val root = JSONObject(text)
             db.clearAllTables()
+            val folderArr = root.optJSONArray("folders") ?: JSONArray()
+            for (i in 0 until folderArr.length()) {
+                val o = folderArr.getJSONObject(i)
+                db.folderDao().insert(Folder(o.getLong("id"), o.getString("name"), o.optInt("sortOrder", 0)))
+            }
             val lists = root.optJSONArray("lists") ?: JSONArray()
             for (i in 0 until lists.length()) {
                 val o = lists.getJSONObject(i)
                 db.taskListDao().insert(TaskList(o.getLong("id"), o.getString("name"), o.getInt("color"),
-                    o.optString("icon", "list"), o.optInt("sortOrder", 0), o.optLong("createdAt", System.currentTimeMillis())))
+                    o.optString("icon", "list"), o.optInt("sortOrder", 0), o.optLong("createdAt", System.currentTimeMillis()),
+                    o.optLong("folderId", 0)))
             }
             val tasks = root.optJSONArray("tasks") ?: JSONArray()
             for (i in 0 until tasks.length()) {
@@ -265,7 +307,8 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
                     o.optInt("priority", 0), o.optString("repeatRule", "NONE"),
                     o.optBoolean("completed", false),
                     if (o.isNull("completedAt")) null else o.getLong("completedAt"),
-                    o.optLong("createdAt", System.currentTimeMillis()), o.optInt("sortOrder", 0)))
+                    o.optLong("createdAt", System.currentTimeMillis()), o.optInt("sortOrder", 0),
+                    o.optBoolean("pinned", false)))
             }
             val subs = root.optJSONArray("subtasks") ?: JSONArray()
             for (i in 0 until subs.length()) {

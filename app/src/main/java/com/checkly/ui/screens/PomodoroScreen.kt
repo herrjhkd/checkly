@@ -39,12 +39,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import com.checkly.data.Task
 import com.checkly.ui.AppViewModel
 import com.checkly.ui.theme.Coral
 import com.checkly.ui.theme.CoralSoft
 import com.checkly.ui.theme.Muted
+import com.checkly.alarm.PomodoroScheduler
 import com.checkly.util.Dates
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -59,6 +61,7 @@ fun PomodoroScreen(vm: AppViewModel, onBack: () -> Unit) {
     var selectedTask by remember { mutableStateOf<Task?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     val todayKey = Dates.dateKey(LocalDate.now())
+    val ctx = LocalContext.current
     val pomoToday = sessions.count { it.completed && Dates.dateKey(it.startedAt) == todayKey }
 
     LaunchedEffect(running) {
@@ -136,6 +139,7 @@ fun PomodoroScreen(vm: AppViewModel, onBack: () -> Unit) {
             Button(
                 onClick = {
                     if (!running && remaining == 0) remaining = totalSeconds
+                    if (!running && remaining == totalSeconds) PomodoroScheduler(ctx).schedule(totalSeconds / 60)
                     running = !running
                 },
                 modifier = Modifier.height(52.dp).width(150.dp),
@@ -146,7 +150,7 @@ fun PomodoroScreen(vm: AppViewModel, onBack: () -> Unit) {
             }
             Spacer(Modifier.width(14.dp))
             OutlinedButton(
-                onClick = { running = false; remaining = totalSeconds },
+                onClick = { running = false; PomodoroScheduler(ctx).cancel(); remaining = totalSeconds },
                 modifier = Modifier.height(52.dp),
                 shape = RoundedCornerShape(26.dp)
             ) { Text("重置") }

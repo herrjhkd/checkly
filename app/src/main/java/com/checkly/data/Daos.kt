@@ -9,6 +9,27 @@ import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
+interface FolderDao {
+    @Query("SELECT * FROM folders ORDER BY sortOrder, id")
+    fun observeAll(): Flow<List<Folder>>
+
+    @Insert
+    suspend fun insert(folder: Folder): Long
+
+    @Update
+    suspend fun update(folder: Folder)
+
+    @Delete
+    suspend fun delete(folder: Folder)
+
+    @Query("SELECT * FROM folders ORDER BY id")
+    suspend fun getAll(): List<Folder>
+
+    @Query("UPDATE task_lists SET folderId = :folderId WHERE id = :listId")
+    suspend fun moveList(listId: Long, folderId: Long)
+}
+
+@Dao
 interface TaskListDao {
     @Query("SELECT * FROM task_lists ORDER BY sortOrder, id")
     fun observeAll(): Flow<List<TaskList>>

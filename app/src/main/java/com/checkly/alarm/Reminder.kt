@@ -192,3 +192,63 @@ class ReminderActionReceiver : BroadcastReceiver() {
         const val ACTION_SNOOZE = "com.checkly.ACTION_SNOOZE"
     }
 }
+
+class PomodoroScheduler(private val context: Context) {
+    fun schedule(minutes: Int) {
+        val at = System.currentTimeMillis() + minutes * 60_000L
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        val intent = Intent(context, PomodoroReceiver::class.java).apply {
+            action = "com.checkly.POMODORO_DONE"
+        }
+        val pi = PendingIntent.getBroadcast(
+            context, 888888, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            } else {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            }
+        } catch (_: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }
+    }
+
+    fun cancel() {
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        val pi = PendingIntent.getBroadcast(
+            context, 888888,
+            Intent(context, PomodoroReceiver::class.java).apply { action = "com.checkly.POMODORO_DONE" },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        am.cancel(pi)
+    }
+}
+
+class PomodoroReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val nm = NotificationManagerCompat.from(context)
+        ReminderReceiver.ensureChannel(context)
+        val open = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = NotificationCompat.Builder(context, ReminderReceiver.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_check)
+            .setContentTitle("番茄完成")
+            .setContentText("这一轮专注结束了，休息一下吧")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        try {
+            nm.notify(888888, n)
+        } catch (_: SecurityException) {
+        }
+    }
+}

@@ -2,6 +2,8 @@ package com.checkly.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,9 +22,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -41,57 +48,77 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.checkly.data.TaskList
 import com.checkly.ui.AppViewModel
 import com.checkly.ui.theme.Coral
+import com.checkly.ui.theme.Grape
 import com.checkly.ui.theme.Leaf
 import com.checkly.ui.theme.Mint
 import com.checkly.ui.theme.Muted
 import com.checkly.ui.theme.Sky
 import com.checkly.ui.theme.Sun
-import com.checkly.ui.theme.Grape
 
 val pickerColors = listOf(Coral, Mint, Sun, Sky, Grape, Leaf)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ListsScreen(vm: AppViewModel, onOpenList: (Long) -> Unit) {
     val lists by vm.lists.collectAsState()
+    val folders by vm.folders.collectAsState()
     val tasks by vm.activeTasks.collectAsState()
     var showAdd by remember { mutableStateOf(false) }
+    var showAddFolder by remember { mutableStateOf(false) }
+    var menuList by remember { mutableStateOf<TaskList?>(null) }
+
+    fun countOf(listId: Long) = tasks.count { it.listId == listId }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize()) {
             item {
-                Text(
-                    "我的清单",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 10.dp)
-                )
-            }
-            items(lists, key = { it.id }) { l ->
-                val count = tasks.count { it.listId == l.id }
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
-                        .clickable { onOpenList(l.id) },
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 18.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Text("我的清单", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { showAddFolder = true }) {
+                        Icon(Icons.Default.CreateNewFolder, contentDescription = "新建文件夹", tint = Muted)
+                    }
+                }
+            }
+            if (lists.isEmpty()) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
+                        Text("还没有清单", color = Muted)
+                    }
+                }
+            }
+            val ungrouped = lists.filter { it.folderId == 0L }
+            items(ungrouped, key = { "l${it.id}" }) { l ->
+                ListRow(l, countOf(l.id), folders, onOpen = { onOpenList(l.id) }, onLong = { menuList = l }, onMove = { fid -> vm.moveListToFolder(l.id, fid); menuList = null })
+            }
+            folders.forEach { f ->
+                item(key = "f${f.id}") {
                     Row(
-                        Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
-                                .background(Color(l.color).copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(Modifier.size(14.dp).clip(CircleShape).background(Color(l.color)))
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Text(l.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                        Text("$count", color = Muted)
-                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
+                        Icon(Icons.Default.Folder, contentDescription = null, tint = Muted, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(f.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { vm.deleteFolder(f) }) { Text("删除", color = Muted, style = MaterialTheme.typography.labelSmall) }
                     }
+                }
+                val inFolder = lists.filter { it.folderId == f.id }
+                if (inFolder.isEmpty()) {
+                    item(key = "e${f.id}") {
+                        Text("空文件夹", color = Muted, style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(start = 42.dp, bottom = 4.dp))
+                    }
+                }
+                items(inFolder, key = { "l${it.id}" }) { l ->
+                    ListRow(l, countOf(l.id), folders, onOpen = { onOpenList(l.id) }, onLong = { menuList = l }, onMove = { fid -> vm.moveListToFolder(l.id, fid); menuList = null })
                 }
             }
             item { Spacer(Modifier.height(90.dp)) }
@@ -125,7 +152,7 @@ fun ListsScreen(vm: AppViewModel, onOpenList: (Long) -> Unit) {
                                     .clickable { color = c },
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (color == c) Text("✓", color = MaterialTheme.colorScheme.surface)
+                                if (color == c) Text("✓", color = Color.White)
                             }
                         }
                     }
@@ -141,5 +168,71 @@ fun ListsScreen(vm: AppViewModel, onOpenList: (Long) -> Unit) {
             },
             dismissButton = { TextButton(onClick = { showAdd = false }) { Text("取消") } }
         )
+    }
+
+    if (showAddFolder) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddFolder = false },
+            title = { Text("新建文件夹") },
+            text = {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    placeholder = { Text("文件夹名称") },
+                    shape = RoundedCornerShape(12.dp)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (name.isNotBlank()) { vm.addFolder(name.trim()); showAddFolder = false }
+                }) { Text("创建") }
+            },
+            dismissButton = { TextButton(onClick = { showAddFolder = false }) { Text("取消") } }
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ListRow(
+    list: TaskList,
+    count: Int,
+    folders: List<com.checkly.data.Folder>,
+    onOpen: () -> Unit,
+    onLong: () -> Unit,
+    onMove: (Long) -> Unit
+) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                .combinedClickable(onClick = onOpen, onLongClick = { menu = true }),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                        .background(Color(list.color).copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(Modifier.size(14.dp).clip(CircleShape).background(Color(list.color)))
+                }
+                Spacer(Modifier.width(14.dp))
+                Text(list.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                Text("$count", color = Muted)
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            Text("移动到", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Muted, style = MaterialTheme.typography.labelSmall)
+            DropdownMenuItem(text = { Text("未分组") }, onClick = { onMove(0L); menu = false })
+            folders.forEach { f ->
+                DropdownMenuItem(text = { Text(f.name) }, onClick = { onMove(f.id); menu = false })
+            }
+        }
     }
 }

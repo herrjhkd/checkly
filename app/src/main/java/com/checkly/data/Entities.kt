@@ -3,6 +3,13 @@ package com.checkly.data
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+@Entity(tableName = "folders")
+data class Folder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val sortOrder: Int = 0
+)
+
 @Entity(tableName = "task_lists")
 data class TaskList(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -10,7 +17,8 @@ data class TaskList(
     val color: Int,
     val icon: String = "list",
     val sortOrder: Int = 0,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val folderId: Long = 0
 )
 
 @Entity(tableName = "tasks")
@@ -26,7 +34,8 @@ data class Task(
     val completed: Boolean = false,
     val completedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val pinned: Boolean = false
 )
 
 @Entity(tableName = "subtasks")
