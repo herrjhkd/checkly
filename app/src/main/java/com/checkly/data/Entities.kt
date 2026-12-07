@@ -102,6 +102,14 @@ data class SmartList(
     val sortOrder: Int = 0
 )
 
+@Entity(tableName = "references", primaryKeys = ["sourceType", "sourceKey", "targetType", "targetKey"])
+data class Reference(
+    val sourceType: String,
+    val sourceKey: String,
+    val targetType: String,
+    val targetKey: String
+)
+
 @Entity(tableName = "daily_notes")
 data class DailyNote(
     @PrimaryKey val date: String,

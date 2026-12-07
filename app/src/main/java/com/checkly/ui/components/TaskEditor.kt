@@ -102,10 +102,12 @@ fun TaskEditor(
     val allTags by vm.tags.collectAsStateWithLifecycle()
     var selectedTagIds by remember(task?.id) { mutableStateOf<Set<Long>>(emptySet()) }
     var newTag by remember { mutableStateOf("") }
+    var backlinks by remember(task?.id) { mutableStateOf<List<String>>(emptyList()) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(task?.id) {
         selectedTagIds = if (task != null) vm.loadTags(task.id).map { it.id }.toSet() else emptySet()
+        backlinks = if (task != null) vm.backlinksForTask(task.id) else emptyList()
     }
 
     val subtasks = if (task != null) vm.subtasksOf(task.id).collectAsStateWithLifecycle(initialValue = emptyList()).value else emptyList()
@@ -310,6 +312,13 @@ fun TaskEditor(
                         }
                     }
                 }) { Icon(Icons.Default.Add, contentDescription = "新建标签", tint = Coral) }
+            }
+
+            if (task != null && backlinks.isNotEmpty()) {
+                Label("反链")
+                backlinks.forEach { source ->
+                    Text("↳ $source", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(vertical = 2.dp))
+                }
             }
 
             if (task != null) {

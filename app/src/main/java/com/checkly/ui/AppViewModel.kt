@@ -23,8 +23,11 @@ import com.checkly.data.Tag
 import com.checkly.data.Task
 import com.checkly.data.TaskTemplate
 import com.checkly.data.TaskList
+import com.checkly.data.Reference
 import com.checkly.data.TaskTagCrossRef
 import com.checkly.util.Dates
+import com.checkly.util.Markdown
+import com.checkly.util.Links
 import com.checkly.util.SmartQuery
 import org.json.JSONArray
 import org.json.JSONObject
@@ -165,6 +168,17 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private suspend fun rebuildTaskReferences(task: Task) {
+        db.referenceDao().deleteSource("task", task.id.toString())
+        val all = db.taskDao().getAll()
+        val byTitle = all.filter { it.id != task.id }.associateBy { it.title.trim() }
+        Links.targets(task.title + "\n" + task.note).forEach { target ->
+            byTitle[target]?.let { targetTask ->
+                db.referenceDao().insert(Reference("task", task.id.toString(), "task", targetTask.id.toString()))
+            }
+        }
+    }
+
     fun addTask(
         title: String,
         listId: Long,
@@ -188,6 +202,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         )
         val id = db.taskDao().insert(t)
         tagIds.forEach { db.tagDao().link(TaskTagCrossRef(id, it)) }
+        rebuildTaskReferences(t.copy(id = id))
         scheduler.schedule(t.copy(id = id))
     }
 
@@ -195,6 +210,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         db.taskDao().update(task)
         db.tagDao().unlinkAll(task.id)
         tagIds.forEach { db.tagDao().link(TaskTagCrossRef(task.id, it)) }
+        rebuildTaskReferences(task)
         scheduler.schedule(task)
     }
 
@@ -222,6 +238,16 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     suspend fun addTagSuspend(name: String): Long = db.tagDao().insert(Tag(name = name, color = 0xFF9B6BFF.toInt()))
 
     suspend fun loadTags(taskId: Long): List<Tag> = db.tagDao().tagsForTask(taskId)
+
+    suspend fun backlinksForTask(taskId: Long): List<String> {
+        return db.referenceDao().inbound("task", taskId.toString()).mapNotNull { ref ->
+            when (ref.sourceType) {
+                "task" -> db.taskDao().getById(ref.sourceKey.toLongOrNull() ?: return@mapNotNull null)?.title
+                "note" -> "每日笔记 ${ref.sourceKey}"
+                else -> null
+            }
+        }
+    }
 
     fun deleteTask(task: Task) = viewModelScope.launch {
         scheduler.cancel(task.id)
@@ -324,6 +350,82 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun saveNote(date: String, content: String) = viewModelScope.launch {
         db.dailyNoteDao().upsert(DailyNote(date = date, content = content, updatedAt = System.currentTimeMillis()))
+        db.referenceDao().deleteSource("note", date)
+        val byTitle = db.taskDao().getAll().associateBy { it.title.trim() }
+        Links.targets(content).forEach { target ->
+            byTitle[target]?.let { task ->
+                db.referenceDao().insert(Reference("note", date, "task", task.id.toString()))
+            }
+        }
+    }
+
+    suspend fun importMarkdown(text: String): Int = withContext(Dispatchers.IO) {
+        val parsed = Markdown.parseTasks(text)
+        if (parsed.isEmpty()) return@withContext 0
+        val listId = db.taskListDao().getAll().firstOrNull()?.id ?: return@withContext 0
+        db.withTransaction {
+            parsed.forEach { item ->
+                db.taskDao().insert(
+                    Task(
+                        listId = listId,
+                        title = item.title,
+                        completed = item.completed,
+                        completedAt = if (item.completed) System.currentTimeMillis() else null,
+                        status = if (item.completed) 2 else 0,
+                        sortOrder = db.taskDao().maxSortOrder(listId) + 1
+                    )
+                )
+            }
+        }
+        parsed.size
+    }
+
+    suspend fun exportMarkdown(): String = withContext(Dispatchers.IO) {
+        val lists = db.taskListDao().getAll().associateBy { it.id }
+        val tasks = db.taskDao().getAll().sortedWith(compareBy({ it.completed }, { it.dueAt ?: Long.MAX_VALUE }, { it.sortOrder }))
+        val subtasks = db.subTaskDao().getAll().groupBy { it.taskId }
+        val tags = db.tagDao().getAll()
+        val tagNames = tags.associateBy({ it.id }, { it.name })
+        val notes = db.dailyNoteDao().getAll().sortedByDescending { it.date }
+        buildString {
+            appendLine("# 小勾 Checkly 导出")
+            appendLine()
+            appendLine("导出时间：${java.time.Instant.ofEpochMilli(System.currentTimeMillis())}")
+            appendLine()
+            if (notes.isNotEmpty()) {
+                appendLine("## 每日笔记")
+                appendLine()
+                notes.forEach { note ->
+                    appendLine("### ${note.date}")
+                    appendLine()
+                    appendLine(note.content)
+                    appendLine()
+                }
+            }
+            appendLine("## 任务")
+            appendLine()
+            lists.values.sortedBy { it.sortOrder }.forEach { list ->
+                appendLine("### ${list.name}")
+                appendLine()
+                tasks.filter { it.listId == list.id }.forEach { task ->
+                    val mark = if (task.completed) "x" else " "
+                    val state = if (task.status == 1 && !task.completed) " **[进行中]**" else ""
+                    append("- [$mark] ${task.title}$state")
+                    task.dueAt?.let { append(" — ${Dates.relativeLabel(it)} ${Dates.fmtTime(it)}") }
+                    if (task.priority > 0) append(" [优先级${task.priority}]")
+                    val taskTagNames = db.tagDao().tagIdsForTask(task.id).mapNotNull { tagNames[it] }
+                    if (taskTagNames.isNotEmpty()) append(" ${taskTagNames.joinToString(" ") { "#${it.replace(" ", "_")}" }}")
+                    appendLine()
+                    if (task.note.isNotBlank()) {
+                        appendLine("  > " + task.note.replace("\n", "\n  > "))
+                    }
+                    subtasks[task.id].orEmpty().forEach { sub ->
+                        appendLine("  - [${if (sub.done) "x" else " "}] ${sub.title}")
+                    }
+                }
+                appendLine()
+            }
+        }
     }
 
     suspend fun exportJson(): String = withContext(Dispatchers.IO) {
@@ -373,6 +475,10 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         root.put("notes", JSONArray(db.dailyNoteDao().getAll().map {
             JSONObject().put("date", it.date).put("content", it.content).put("updatedAt", it.updatedAt)
         }))
+        root.put("references", JSONArray(db.referenceDao().getAll().map {
+            JSONObject().put("sourceType", it.sourceType).put("sourceKey", it.sourceKey)
+                .put("targetType", it.targetType).put("targetKey", it.targetKey)
+        }))
         root.put("sessions", JSONArray(db.pomodoroDao().getAll().map {
             JSONObject().put("id", it.id).put("taskId", it.taskId).put("startedAt", it.startedAt)
                 .put("minutes", it.minutes).put("completed", it.completed)
@@ -412,7 +518,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
             db.withTransaction {
                 val w = db.openHelper.writableDatabase
                 listOf(
-                    "tasks", "subtasks", "task_tags", "tags", "habits", "habit_checkins",
+                    "tasks", "subtasks", "task_tags", "tags", "references", "habits", "habit_checkins",
                     "task_lists", "folders", "templates", "smart_lists", "daily_notes", "pomodoro_sessions"
                 ).forEach { w.execSQL("DELETE FROM `$it`") }
 
@@ -482,6 +588,12 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
                     for (i in 0 until arr.length()) {
                         val o = arr.getJSONObject(i)
                         db.dailyNoteDao().upsert(DailyNote(o.getString("date"), o.getString("content"), o.optLong("updatedAt", System.currentTimeMillis())))
+                    }
+                }
+                (root.optJSONArray("references") ?: JSONArray()).let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        db.referenceDao().insert(Reference(o.getString("sourceType"), o.getString("sourceKey"), o.getString("targetType"), o.getString("targetKey")))
                     }
                 }
                 (root.optJSONArray("sessions") ?: JSONArray()).let { arr ->

@@ -246,6 +246,21 @@ interface SmartListDao {
 }
 
 @Dao
+interface ReferenceDao {
+    @Query("DELETE FROM `references` WHERE sourceType = :sourceType AND sourceKey = :sourceKey")
+    suspend fun deleteSource(sourceType: String, sourceKey: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(reference: Reference)
+
+    @Query("SELECT * FROM `references` WHERE targetType = :targetType AND targetKey = :targetKey")
+    suspend fun inbound(targetType: String, targetKey: String): List<Reference>
+
+    @Query("SELECT * FROM `references`")
+    suspend fun getAll(): List<Reference>
+}
+
+@Dao
 interface DailyNoteDao {
     @Query("SELECT * FROM daily_notes WHERE date = :date")
     suspend fun get(date: String): DailyNote?

@@ -70,11 +70,27 @@ fun ProfileScreen(vm: AppViewModel, onOpenCompleted: () -> Unit, onOpenStats: ()
     val owner = LocalLifecycleOwner.current
     val dark by vm.darkMode.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val markdownLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val md = vm.exportMarkdown()
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(md.toByteArray()) }
+            }
+        }
+    }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             runCatching {
                 val json = vm.exportJson()
                 ctx.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) }
+            }
+        }
+    }
+    val markdownImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.readText() ?: return@launch
+                vm.importMarkdown(text)
             }
         }
     }
@@ -220,6 +236,8 @@ fun ProfileScreen(vm: AppViewModel, onOpenCompleted: () -> Unit, onOpenStats: ()
                 Row(Modifier.padding(horizontal = 10.dp)) {
                     TextButton(onClick = { exportLauncher.launch("checkly-backup.json") }) { Text("导出备份") }
                     TextButton(onClick = { importLauncher.launch(arrayOf("application/json")) }) { Text("导入备份") }
+                    TextButton(onClick = { markdownLauncher.launch("checkly-export.md") }) { Text("导出 Markdown") }
+                    TextButton(onClick = { markdownImportLauncher.launch(arrayOf("text/markdown", "text/plain")) }) { Text("导入 Markdown") }
                 }
             }
         }
