@@ -20,7 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,8 +35,8 @@ import com.checkly.util.Dates
 
 @Composable
 fun CompletedScreen(vm: AppViewModel, onBack: () -> Unit, onOpenTask: (Task) -> Unit) {
-    val all by vm.allTasks.collectAsState()
-    val lists by vm.lists.collectAsState()
+    val all by vm.allTasks.collectAsStateWithLifecycle()
+    val lists by vm.lists.collectAsStateWithLifecycle()
     val listMap = lists.associateBy { it.id }
     val done = all.filter { it.completed }.sortedByDescending { it.completedAt ?: 0L }
 

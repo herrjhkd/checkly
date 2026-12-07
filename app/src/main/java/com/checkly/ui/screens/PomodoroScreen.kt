@@ -29,7 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,8 +53,8 @@ import java.time.LocalDate
 
 @Composable
 fun PomodoroScreen(vm: AppViewModel, onBack: () -> Unit) {
-    val tasks by vm.activeTasks.collectAsState()
-    val sessions by vm.sessions.collectAsState()
+    val tasks by vm.activeTasks.collectAsStateWithLifecycle()
+    val sessions by vm.sessions.collectAsStateWithLifecycle()
     var totalSeconds by remember { mutableStateOf(25 * 60) }
     var remaining by remember { mutableStateOf(totalSeconds) }
     var running by remember { mutableStateOf(false) }

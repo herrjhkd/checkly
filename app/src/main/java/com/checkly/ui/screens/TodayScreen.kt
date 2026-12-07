@@ -43,7 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,9 +79,9 @@ fun TodayScreen(
     onSearch: () -> Unit,
     onNote: () -> Unit
 ) {
-    val tasks by vm.activeTasks.collectAsState()
-    val lists by vm.lists.collectAsState()
-    val progress by vm.subtaskProgress.collectAsState()
+    val tasks by vm.activeTasks.collectAsStateWithLifecycle()
+    val lists by vm.lists.collectAsStateWithLifecycle()
+    val progress by vm.subtaskProgress.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
     val ctx = LocalContext.current
     var quick by remember { mutableStateOf("") }

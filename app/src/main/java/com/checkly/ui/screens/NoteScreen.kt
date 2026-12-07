@@ -28,7 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,7 +53,7 @@ fun NoteScreen(vm: AppViewModel, onBack: () -> Unit, onOpenTask: (Task) -> Unit)
     var date by remember { mutableStateOf(LocalDate.now()) }
     var text by remember { mutableStateOf("") }
     var loaded by remember { mutableStateOf(false) }
-    val all by vm.allTasks.collectAsState()
+    val all by vm.allTasks.collectAsStateWithLifecycle()
     val dayTasks = all.filter { it.dueAt != null && Dates.localDate(it.dueAt!!) == date }
 
     LaunchedEffect(date) {

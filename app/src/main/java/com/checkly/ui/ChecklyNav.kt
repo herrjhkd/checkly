@@ -14,7 +14,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +45,7 @@ import com.checkly.ui.screens.TodayScreen
 @Composable
 fun ChecklyNav(vm: AppViewModel) {
     val nav = rememberNavController()
-    val lists by vm.lists.collectAsState()
+    val lists by vm.lists.collectAsStateWithLifecycle()
     var editorOpen by remember { mutableStateOf(false) }
     var editorTask by remember { mutableStateOf<Task?>(null) }
     var editorListId by remember { mutableStateOf(0L) }

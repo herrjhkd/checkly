@@ -19,7 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,8 +41,8 @@ import kotlin.math.max
 
 @Composable
 fun StatsScreen(vm: AppViewModel, onBack: () -> Unit) {
-    val all by vm.allTasks.collectAsState()
-    val sessions by vm.sessions.collectAsState()
+    val all by vm.allTasks.collectAsStateWithLifecycle()
+    val sessions by vm.sessions.collectAsStateWithLifecycle()
 
     val days = (6 downTo 0).map { LocalDate.now().minusDays(it.toLong()) }
     val donePerDay = days.map { d -> all.count { it.completedAt != null && Dates.localDate(it.completedAt!!) == d } }

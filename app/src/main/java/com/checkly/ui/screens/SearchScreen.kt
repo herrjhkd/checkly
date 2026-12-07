@@ -23,7 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,15 +43,15 @@ fun SearchScreen(
     onBack: () -> Unit,
     onOpenTask: (Task) -> Unit
 ) {
-    val tasks by vm.allTasks.collectAsState()
-    val lists by vm.lists.collectAsState()
-    val tags by vm.tags.collectAsState()
-    val links by vm.tagLinks.collectAsState()
+    val tasks by vm.allTasks.collectAsStateWithLifecycle()
+    val lists by vm.lists.collectAsStateWithLifecycle()
+    val tags by vm.tags.collectAsStateWithLifecycle()
+    val links by vm.tagLinks.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var tagFilter by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val listMap = lists.associateBy { it.id }
     val taskTags = links.groupBy({ it.taskId }, { it.tagId })
-    val progress by vm.subtaskProgress.collectAsState()
+    val progress by vm.subtaskProgress.collectAsStateWithLifecycle()
 
     val results = tasks.filter {
         val text = query.isBlank() || it.title.contains(query, true) || it.note.contains(query, true)

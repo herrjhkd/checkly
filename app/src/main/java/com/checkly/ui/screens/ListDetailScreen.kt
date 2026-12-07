@@ -26,7 +26,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,11 +50,11 @@ fun ListDetailScreen(
     onOpenTask: (Task) -> Unit,
     onNew: () -> Unit
 ) {
-    val tasks by vm.activeTasks.collectAsState()
-    val lists by vm.lists.collectAsState()
+    val tasks by vm.activeTasks.collectAsStateWithLifecycle()
+    val lists by vm.lists.collectAsStateWithLifecycle()
     val list = lists.firstOrNull { it.id == listId }
     val listTasks = tasks.filter { it.listId == listId }.sortedBy { it.sortOrder }
-    val progress by vm.subtaskProgress.collectAsState()
+    val progress by vm.subtaskProgress.collectAsStateWithLifecycle()
     var menuTask by remember { mutableStateOf<Task?>(null) }
 
     Box(Modifier.fillMaxSize()) {

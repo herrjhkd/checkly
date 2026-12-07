@@ -42,7 +42,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,7 +99,7 @@ fun TaskEditor(
     var newSub by remember { mutableStateOf("") }
     val ctx = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val allTags by vm.tags.collectAsState()
+    val allTags by vm.tags.collectAsStateWithLifecycle()
     var selectedTagIds by remember(task?.id) { mutableStateOf<Set<Long>>(emptySet()) }
     var newTag by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -108,7 +108,7 @@ fun TaskEditor(
         selectedTagIds = if (task != null) vm.loadTags(task.id).map { it.id }.toSet() else emptySet()
     }
 
-    val subtasks = if (task != null) vm.subtasksOf(task.id).collectAsState(initial = emptyList()).value else emptyList()
+    val subtasks = if (task != null) vm.subtasksOf(task.id).collectAsStateWithLifecycle(initialValue = emptyList()).value else emptyList()
     val parsed = remember(title) { if (title.isBlank()) null else Natural.parse(title) }
 
     fun setDate(ms: Long) {

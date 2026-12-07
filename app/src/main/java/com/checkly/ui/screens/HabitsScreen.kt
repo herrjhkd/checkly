@@ -28,7 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,8 +50,8 @@ import java.time.LocalDate
 
 @Composable
 fun HabitsScreen(vm: AppViewModel) {
-    val habits by vm.habits.collectAsState()
-    val checkIns by vm.checkIns.collectAsState()
+    val habits by vm.habits.collectAsStateWithLifecycle()
+    val checkIns by vm.checkIns.collectAsStateWithLifecycle()
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Habit?>(null) }
     val todayKey = Dates.dateKey(LocalDate.now())

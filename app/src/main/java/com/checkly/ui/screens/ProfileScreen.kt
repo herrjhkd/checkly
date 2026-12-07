@@ -32,7 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,16 +59,16 @@ import java.time.LocalDate
 
 @Composable
 fun ProfileScreen(vm: AppViewModel, onOpenCompleted: () -> Unit, onOpenStats: () -> Unit, onOpenTemplates: () -> Unit) {
-    val allTasks by vm.allTasks.collectAsState()
-    val sessions by vm.sessions.collectAsState()
-    val habits by vm.habits.collectAsState()
+    val allTasks by vm.allTasks.collectAsStateWithLifecycle()
+    val sessions by vm.sessions.collectAsStateWithLifecycle()
+    val habits by vm.habits.collectAsStateWithLifecycle()
     val todayKey = Dates.dateKey(LocalDate.now())
     val ctx = LocalContext.current
     val scheduler = remember { ReminderScheduler(ctx) }
     var notifOn by remember { mutableStateOf(scheduler.notificationsEnabled()) }
     var exactOn by remember { mutableStateOf(scheduler.canExact()) }
     val owner = LocalLifecycleOwner.current
-    val dark by vm.darkMode.collectAsState()
+    val dark by vm.darkMode.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {

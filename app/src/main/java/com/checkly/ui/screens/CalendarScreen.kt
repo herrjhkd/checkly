@@ -26,7 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,9 +53,9 @@ fun CalendarScreen(vm: AppViewModel, onOpenTask: (Task) -> Unit) {
     var anchor by remember { mutableStateOf(LocalDate.now()) }
     var selected by remember { mutableStateOf(LocalDate.now()) }
     var weekMode by remember { mutableStateOf(false) }
-    val tasks by vm.allTasks.collectAsState()
-    val lists by vm.lists.collectAsState()
-    val progress by vm.subtaskProgress.collectAsState()
+    val tasks by vm.allTasks.collectAsStateWithLifecycle()
+    val lists by vm.lists.collectAsStateWithLifecycle()
+    val progress by vm.subtaskProgress.collectAsStateWithLifecycle()
     val listMap = lists.associateBy { it.id }
 
     val pendingByDate = tasks.filter { !it.completed && it.dueAt != null }

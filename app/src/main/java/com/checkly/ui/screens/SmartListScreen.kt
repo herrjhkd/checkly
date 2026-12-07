@@ -18,7 +18,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,12 +40,12 @@ fun SmartListScreen(
     onBack: () -> Unit,
     onOpenTask: (Task) -> Unit
 ) {
-    val smartLists by vm.smartLists.collectAsState()
-    val all by vm.allTasks.collectAsState()
-    val links by vm.tagLinks.collectAsState()
-    val lists by vm.lists.collectAsState()
+    val smartLists by vm.smartLists.collectAsStateWithLifecycle()
+    val all by vm.allTasks.collectAsStateWithLifecycle()
+    val links by vm.tagLinks.collectAsStateWithLifecycle()
+    val lists by vm.lists.collectAsStateWithLifecycle()
     val smart = smartLists.firstOrNull { it.id == smartListId }
-    val progress by vm.subtaskProgress.collectAsState()
+    val progress by vm.subtaskProgress.collectAsStateWithLifecycle()
     val listMap = lists.associateBy { it.id }
     val taskTags = links.groupBy({ it.taskId }, { it.tagId })
     val today = LocalDate.now()

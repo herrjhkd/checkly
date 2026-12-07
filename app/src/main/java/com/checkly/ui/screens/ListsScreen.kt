@@ -39,7 +39,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,10 +67,10 @@ val pickerColors = listOf(Coral, Mint, Sun, Sky, Grape, Leaf)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ListsScreen(vm: AppViewModel, onOpenList: (Long) -> Unit, onOpenSmart: (Long) -> Unit) {
-    val lists by vm.lists.collectAsState()
-    val folders by vm.folders.collectAsState()
-    val smartLists by vm.smartLists.collectAsState()
-    val tasks by vm.activeTasks.collectAsState()
+    val lists by vm.lists.collectAsStateWithLifecycle()
+    val folders by vm.folders.collectAsStateWithLifecycle()
+    val smartLists by vm.smartLists.collectAsStateWithLifecycle()
+    val tasks by vm.activeTasks.collectAsStateWithLifecycle()
     var showAdd by remember { mutableStateOf(false) }
     var showAddFolder by remember { mutableStateOf(false) }
     var menuList by remember { mutableStateOf<TaskList?>(null) }
