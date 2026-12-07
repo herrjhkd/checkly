@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -45,20 +46,22 @@ import com.checkly.ui.AppViewModel
 import com.checkly.ui.components.CheckCircle
 import com.checkly.ui.theme.Muted
 import com.checkly.util.Dates
+import com.checkly.util.Outline
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 
 @Composable
 fun NoteScreen(vm: AppViewModel, onBack: () -> Unit, onOpenTask: (Task) -> Unit) {
     var date by remember { mutableStateOf(LocalDate.now()) }
-    var text by remember { mutableStateOf("") }
+    var textValue by remember { mutableStateOf(TextFieldValue("")) }
+    val text = textValue.text
     var loaded by remember { mutableStateOf(false) }
     val all by vm.allTasks.collectAsStateWithLifecycle()
     val dayTasks = all.filter { it.dueAt != null && Dates.localDate(it.dueAt!!) == date }
 
     LaunchedEffect(date) {
         loaded = false
-        text = vm.loadNote(date.toString())?.content ?: ""
+        textValue = TextFieldValue(vm.loadNote(date.toString())?.content ?: "")
         loaded = true
     }
 
@@ -93,6 +96,24 @@ fun NoteScreen(vm: AppViewModel, onBack: () -> Unit, onOpenTask: (Task) -> Unit)
             TextButton(onClick = { date = LocalDate.now() }) { Text("今天") }
         }
 
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            TextButton(onClick = {
+                val (value, cursor) = Outline.addBlock(textValue.text, textValue.selection.start)
+                textValue = TextFieldValue(value, androidx.compose.ui.text.TextRange(cursor))
+            }) { Text("+ 块") }
+            TextButton(onClick = {
+                val (value, cursor) = Outline.adjustCurrentLine(textValue.text, textValue.selection.start, true)
+                textValue = TextFieldValue(value, androidx.compose.ui.text.TextRange(cursor))
+            }) { Text("增加缩进") }
+            TextButton(onClick = {
+                val (value, cursor) = Outline.adjustCurrentLine(textValue.text, textValue.selection.start, false)
+                textValue = TextFieldValue(value, androidx.compose.ui.text.TextRange(cursor))
+            }) { Text("减少缩进") }
+        }
+
         Surface(
             Modifier.fillMaxWidth().weight(1f).padding(horizontal = 14.dp),
             shape = RoundedCornerShape(18.dp),
@@ -103,8 +124,8 @@ fun NoteScreen(vm: AppViewModel, onBack: () -> Unit, onOpenTask: (Task) -> Unit)
                     Text("记录今天…", color = Muted)
                 }
                 BasicTextField(
-                    value = text,
-                    onValueChange = { text = it },
+                    value = textValue,
+                    onValueChange = { textValue = it },
                     modifier = Modifier.fillMaxSize(),
                     textStyle = LocalTextStyle.current.copy(
                         fontSize = 15.sp,
