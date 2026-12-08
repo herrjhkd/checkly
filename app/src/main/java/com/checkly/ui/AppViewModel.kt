@@ -206,6 +206,18 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         scheduler.schedule(t.copy(id = id))
     }
 
+    fun duplicateTask(task: Task) = viewModelScope.launch {
+        val copy = task.copy(id = 0, title = "${task.title}（副本）", completed = false, completedAt = null, status = 0, pinned = false,
+            sortOrder = db.taskDao().maxSortOrder(task.listId) + 1)
+        val id = db.taskDao().insert(copy)
+        db.subTaskDao().getByTask(task.id).forEach { sub ->
+            db.subTaskDao().insert(sub.copy(id = 0, taskId = id, done = false))
+        }
+        db.tagDao().tagIdsForTask(task.id).forEach { tid -> db.tagDao().link(TaskTagCrossRef(id, tid)) }
+        rebuildTaskReferences(copy.copy(id = id))
+        scheduler.schedule(copy.copy(id = id))
+    }
+
     fun updateTask(task: Task, tagIds: List<Long>) = viewModelScope.launch {
         db.taskDao().update(task)
         db.tagDao().unlinkAll(task.id)

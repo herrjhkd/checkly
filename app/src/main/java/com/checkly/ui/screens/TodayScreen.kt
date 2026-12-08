@@ -77,14 +77,15 @@ fun TodayScreen(
     onNew: (Long) -> Unit,
     onPomodoro: () -> Unit,
     onSearch: () -> Unit,
-    onNote: () -> Unit
+    onNote: () -> Unit,
+    initialQuick: String? = null
 ) {
     val tasks by vm.activeTasks.collectAsStateWithLifecycle()
     val lists by vm.lists.collectAsStateWithLifecycle()
     val progress by vm.subtaskProgress.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
     val ctx = LocalContext.current
-    var quick by remember { mutableStateOf("") }
+    var quick by remember(initialQuick) { mutableStateOf(initialQuick.orEmpty()) }
     var menuTask by remember { mutableStateOf<Task?>(null) }
     var showPicker by remember { mutableStateOf(false) }
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -209,7 +210,7 @@ fun TodayScreen(
             if (overdue.isNotEmpty()) {
                 item { SectionHeader("已逾期", overdue.size) }
                 items(overdue, key = { it.id }) { t ->
-                    TaskBox(t, listMap, progress, menuTask, { menuTask = it }, { menuTask = null }, { onOpenTask(t) }, { vm.toggleTask(t) }, pinnedCount, { vm.togglePinned(it) }, { st -> vm.setTaskStatus(t, st) }, ::toast)
+                    TaskBox(t, listMap, progress, menuTask, { menuTask = it }, { menuTask = null }, { onOpenTask(t) }, { vm.toggleTask(t) }, pinnedCount, { vm.togglePinned(it) }, { st -> vm.setTaskStatus(t, st) }, { vm.duplicateTask(t) }, ::toast)
                 }
             }
             item { SectionHeader("今天", todayList.size) }
@@ -224,12 +225,12 @@ fun TodayScreen(
                 }
             }
             items(todayList, key = { it.id }) { t ->
-                TaskBox(t, listMap, progress, menuTask, { menuTask = it }, { menuTask = null }, { onOpenTask(t) }, { vm.toggleTask(t) }, pinnedCount, { vm.togglePinned(it) }, { st -> vm.setTaskStatus(t, st) }, ::toast)
+                TaskBox(t, listMap, progress, menuTask, { menuTask = it }, { menuTask = null }, { onOpenTask(t) }, { vm.toggleTask(t) }, pinnedCount, { vm.togglePinned(it) }, { st -> vm.setTaskStatus(t, st) }, { vm.duplicateTask(t) }, ::toast)
             }
             if (noDate.isNotEmpty()) {
                 item { SectionHeader("待安排", noDate.size) }
                 items(noDate, key = { it.id }) { t ->
-                    TaskBox(t, listMap, progress, menuTask, { menuTask = it }, { menuTask = null }, { onOpenTask(t) }, { vm.toggleTask(t) }, pinnedCount, { vm.togglePinned(it) }, { st -> vm.setTaskStatus(t, st) }, ::toast)
+                    TaskBox(t, listMap, progress, menuTask, { menuTask = it }, { menuTask = null }, { onOpenTask(t) }, { vm.toggleTask(t) }, pinnedCount, { vm.togglePinned(it) }, { st -> vm.setTaskStatus(t, st) }, { vm.duplicateTask(t) }, ::toast)
                 }
             }
             item { Spacer(Modifier.height(150.dp)) }
@@ -336,6 +337,7 @@ private fun TaskBox(
     pinnedCount: Int,
     onPin: (Task) -> Unit,
     onStatus: (Int) -> Unit,
+    onDuplicate: () -> Unit,
     toast: (String) -> Unit
 ) {
     Box {
@@ -361,6 +363,7 @@ private fun TaskBox(
                     else onPin(t)
                 }
             )
+            DropdownMenuItem(text = { Text("复制任务") }, onClick = { onDuplicate(); onDismiss() })
             DropdownMenuItem(text = { Text("编辑") }, onClick = onOpen)
         }
     }

@@ -39,6 +39,18 @@ object Dates {
     fun toEpoch(date: LocalDate, hour: Int = 9, minute: Int = 0): Long =
         date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
 
+    fun countdownLabel(ts: Long?): String {
+        if (ts == null) return ""
+        val days = java.time.Duration.ofMillis(ts - System.currentTimeMillis()).toDays()
+        return when {
+            days > 1 -> "还有 ${days} 天"
+            days == 1L -> "明天"
+            days == 0L && ts >= System.currentTimeMillis() -> "今天"
+            days == 0L -> "逾期 1 天"
+            else -> "逾期 ${-days} 天"
+        }
+    }
+
     fun relativeLabel(ts: Long?): String {
         if (ts == null) return ""
         val d = localDate(ts)

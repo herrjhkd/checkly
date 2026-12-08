@@ -104,7 +104,7 @@ fun TaskRow(
                     if (task.dueAt != null) {
                         val overdue = !task.completed && task.dueAt < System.currentTimeMillis() && task.dueAt < Dates.endOfDay(System.currentTimeMillis())
                         Text(
-                            text = Dates.relativeLabel(task.dueAt) + " " + Dates.fmtTime(task.dueAt),
+                            text = Dates.countdownLabel(task.dueAt) + " · " + Dates.fmtTime(task.dueAt),
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 11.sp,
                             color = if (overdue) PriorityHigh else Muted

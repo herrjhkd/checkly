@@ -43,7 +43,7 @@ import com.checkly.ui.screens.TemplatesScreen
 import com.checkly.ui.screens.TodayScreen
 
 @Composable
-fun ChecklyNav(vm: AppViewModel) {
+fun ChecklyNav(vm: AppViewModel, initialQuick: String? = null) {
     val nav = rememberNavController()
     val lists by vm.lists.collectAsStateWithLifecycle()
     var editorOpen by remember { mutableStateOf(false) }
@@ -92,7 +92,8 @@ fun ChecklyNav(vm: AppViewModel) {
                     onNew = { newTask(it) },
                     onPomodoro = { nav.navigate("pomodoro") },
                     onSearch = { nav.navigate("search") },
-                    onNote = { nav.navigate("note") }
+                    onNote = { nav.navigate("note") },
+                    initialQuick = initialQuick
                 )
             }
             composable("lists") {

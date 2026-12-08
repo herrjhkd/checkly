@@ -107,6 +107,7 @@ fun ListDetailScreen(
                             text = { Text(if (t.status == 1) "标记为待办" else "标记为进行中") },
                             onClick = { vm.setTaskStatus(t, if (t.status == 1) 0 else 1); menuTask = null }
                         )
+                        DropdownMenuItem(text = { Text("复制任务") }, onClick = { vm.duplicateTask(t); menuTask = null })
                         DropdownMenuItem(text = { Text("上移") }, onClick = { vm.moveTask(t, true); menuTask = null })
                         DropdownMenuItem(text = { Text("下移") }, onClick = { vm.moveTask(t, false); menuTask = null })
                     }

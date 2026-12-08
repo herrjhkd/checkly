@@ -10,6 +10,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.lifecycleScope
+import com.checkly.alarm.ReminderScheduler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.checkly.alarm.ReminderReceiver
 import com.checkly.ui.AppViewModel
 import com.checkly.ui.ChecklyNav
@@ -26,6 +30,7 @@ class MainActivity : ComponentActivity() {
             }
         }, 600)
         ReminderReceiver.ensureChannel(this)
+        lifecycleScope.launch(Dispatchers.IO) { ReminderScheduler(this@MainActivity).notifyMissed() }
         setContent {
             val vm: AppViewModel = viewModel(factory = AppViewModel.factory(application))
             val mode by vm.darkMode.collectAsStateWithLifecycle()
@@ -35,7 +40,8 @@ class MainActivity : ComponentActivity() {
                 else -> isSystemInDarkTheme()
             }
             ChecklyTheme(darkTheme = dark) {
-                ChecklyNav(vm)
+                val quick = intent?.data?.getQueryParameter("text") ?: intent?.getStringExtra("text")
+                ChecklyNav(vm, initialQuick = quick)
             }
         }
     }
