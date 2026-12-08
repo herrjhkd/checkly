@@ -45,7 +45,8 @@ data class Task(
     val createdAt: Long = System.currentTimeMillis(),
     val sortOrder: Int = 0,
     val pinned: Boolean = false,
-    val status: Int = 0
+    val status: Int = 0,
+    val seriesDueAt: Long? = null
 )
 
 @Entity(tableName = "subtasks", indices = [Index(value = ["taskId"], name = "idx_subtasks_taskId")])

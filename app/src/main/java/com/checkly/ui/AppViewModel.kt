@@ -290,14 +290,16 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         db.taskDao().update(task.copy(status = 2, completed = true, completedAt = System.currentTimeMillis()))
         scheduler.cancel(task.id)
         if (task.repeatRule != "NONE" && task.dueAt != null) {
-            val next = Dates.nextOccurrence(task.dueAt, task.repeatRule) ?: return@launch
+            val recurrenceBase = task.seriesDueAt ?: task.dueAt
+            val next = Dates.nextOccurrence(recurrenceBase, task.repeatRule) ?: return@launch
             val shift = if (task.remindAt != null) task.dueAt - task.remindAt else 0L
             val newTask = task.copy(
                 id = 0,
                 completed = false,
                 completedAt = null,
                 dueAt = next,
-                remindAt = if (task.remindAt != null) next - shift else null
+                remindAt = if (task.remindAt != null) next - shift else null,
+                seriesDueAt = null
             )
             val newId = db.taskDao().insert(newTask)
             db.subTaskDao().getByTask(task.id).forEach { s ->
@@ -465,7 +467,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
                 .put("note", it.note).put("dueAt", it.dueAt).put("remindAt", it.remindAt)
                 .put("priority", it.priority).put("repeatRule", it.repeatRule)
                 .put("completed", it.completed).put("completedAt", it.completedAt).put("status", it.status)
-                .put("createdAt", it.createdAt).put("sortOrder", it.sortOrder).put("pinned", it.pinned)
+                .put("createdAt", it.createdAt).put("sortOrder", it.sortOrder).put("pinned", it.pinned).put("seriesDueAt", it.seriesDueAt)
         }))
         root.put("subtasks", JSONArray(db.subTaskDao().getAll().map {
             JSONObject().put("id", it.id).put("taskId", it.taskId).put("title", it.title)
@@ -568,7 +570,8 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
                         o.optBoolean("completed", false),
                         if (o.isNull("completedAt")) null else o.getLong("completedAt"),
                         o.optLong("createdAt", System.currentTimeMillis()), o.optInt("sortOrder", 0),
-                        o.optBoolean("pinned", false), o.optInt("status", 0)))
+                        o.optBoolean("pinned", false), o.optInt("status", 0),
+                        if (o.isNull("seriesDueAt")) null else o.getLong("seriesDueAt")))
                 }
                 for (i in 0 until subs.length()) {
                     val o = subs.getJSONObject(i)

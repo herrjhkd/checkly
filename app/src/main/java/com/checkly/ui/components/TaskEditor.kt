@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -95,6 +96,7 @@ fun TaskEditor(
         mutableStateOf(base.coerceIn(0, 1440))
     }
     var repeat by remember { mutableStateOf(task?.repeatRule ?: "NONE") }
+    var onlyThisOccurrence by remember(task?.id) { mutableStateOf(false) }
     var showDate by remember { mutableStateOf(false) }
     var newSub by remember { mutableStateOf("") }
     val ctx = LocalContext.current
@@ -153,7 +155,8 @@ fun TaskEditor(
                         vm.updateTask(
                             task.copy(
                                 title = title.trim(), note = note.trim(), listId = listId,
-                                dueAt = finalDue, remindAt = r, priority = priority, repeatRule = repeat
+                                dueAt = finalDue, remindAt = r, priority = priority, repeatRule = repeat,
+                                seriesDueAt = if (onlyThisOccurrence && task.repeatRule != "NONE") task.dueAt else null
                             ),
                             selectedTagIds.toList()
                         )
@@ -272,6 +275,13 @@ fun TaskEditor(
                             label = { Text(n) }
                         )
                     }
+                }
+            }
+
+            if (task != null && task.repeatRule != "NONE") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = onlyThisOccurrence, onCheckedChange = { onlyThisOccurrence = it })
+                    Text("仅修改这一次", style = MaterialTheme.typography.bodyMedium)
                 }
             }
 
